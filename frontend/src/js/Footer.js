@@ -21,10 +21,10 @@ export const businesses = [
 ];
 
 export const legalLinks = [
-  { label: 'Privacy Policy', href: '#' },
-  { label: 'Disclaimer', href: '#' },
-  { label: 'Grievance Redressal', href: '#' },
-  { label: 'Terms of Use', href: '#' },
+  { label: 'Privacy Policy' },
+  { label: 'Disclaimer' },
+  { label: 'Grievance Redressal' },
+  { label: 'Terms of Use' },
 ];
 
 export const contact = {
@@ -36,8 +36,8 @@ export const contact = {
 
 // name: facebook | instagram | linkedin | youtube
 export const socials = [
-  { name: 'facebook', href: '#' },
-  { name: 'instagram', href: '#' },
+  { name: 'facebook', href: 'https://www.facebook.com/firstadvisorinsurance/' },
+  { name: 'instagram', href: 'https://www.instagram.com/firstadvisorinsurance/' },
   { name: 'linkedin', href: 'https://in.linkedin.com/company/first-advisor-insurance-brokers-private-ltd' },
-  { name: 'youtube', href: '#' },
+  // { name: 'youtube', href: '#' },
 ];

@@ -6,6 +6,7 @@ import FoundersStory from '../components/FounderStory.jsx';
 import BlogsMedia from '../components/BlogsMedia.jsx';
 import OurPresence from '../components/OurPresence.jsx';
 import Footer from '../components/common/Footer.jsx';
+import OurPartners from '../components/OurPartners.jsx';
 
 export default function Home() {
   return (
@@ -16,6 +17,7 @@ export default function Home() {
       </div>
 
       <OurServices />
+      <OurPartners />
       <MissionVision />
       <FoundersStory />
       <BlogsMedia />

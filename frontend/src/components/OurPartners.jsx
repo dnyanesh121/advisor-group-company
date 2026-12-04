@@ -10,6 +10,17 @@ import newIndia from "../assets/OurPartner/new-india.png";
 import oriental from "../assets/OurPartner/oriental.jpg";
 import bajajAllianz from "../assets/OurPartner/bajaj.png";
 import manipalSigna  from "../assets/OurPartner/manipalSigna.jpg";
+import magma from "../assets/OurPartner/magma.jpg";
+import bharti from "../assets/OurPartner/bharti.jpg";
+import chola from "../assets/OurPartner/chola.jpg";
+import national from "../assets/OurPartner/national.jpg";
+import careHealth from "../assets/OurPartner/care-health.png";
+import futureGeneral from "../assets/OurPartner/future-logo.jpg";
+import indiaFirst from "../assets/OurPartner/indiafirst.jpg";
+import Lic from "../assets/OurPartner/lic-logo.png";
+import HdfcErgo from "../assets/OurPartner/hdfc.png";
+import star from "../assets/OurPartner/star.png";
+import Tata from "../assets/OurPartner/tata.png";
 
 const PARTNERS = [  
   { name: 'Aditya Birla Group', logo: adityaBirla },
@@ -22,6 +33,18 @@ const PARTNERS = [
   {name: 'oriental', logo: oriental},
   {name: 'bajajAllianz', logo: bajajAllianz},
   {name: 'manipalSigna', logo: manipalSigna},
+  {name: 'magma', logo: magma},
+  {name: 'bharti', logo: bharti},
+  {name: 'chola', logo: chola},
+  {name: 'national', logo: national},
+  {name: 'carehealth', logo: careHealth},
+  {name: 'futureGeneral', logo: futureGeneral},
+  {name: 'indiafirst', logo: indiaFirst},
+  {name: 'lic', logo: Lic},
+  {name: 'hdfcEgro', logo: HdfcErgo},
+  {name: 'star', logo: star},
+  {name: 'tata', logo: Tata},
+
 ];
 
 // Kam logos hon to bhi marquee bhara rahe, isliye list ko itni baar repeat karte hain

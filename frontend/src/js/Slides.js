@@ -20,7 +20,7 @@ const slides = [
     text: 'Invest and help your money grow.',
     image: MutualFundImg,
     buttonText: "Explore Now",
-    href: "https://first-advisor-mutual-fund.netlify.app/"
+    // href: "https://first-advisor-mutual-fund.netlify.app/"
   },
     {
     id: 3,
@@ -28,7 +28,7 @@ const slides = [
     text: 'Funding for your next big step',
     image: LoansImg,
     buttonText: "Explore Now",
-    href: "https://first-advisor-loans.netlify.app/"
+    // href: "https://first-advisor-loans.netlify.app/"
   },
   {
     id: 4,
@@ -36,7 +36,7 @@ const slides = [
     text: 'Trusted Advice for your next property',
     image: RealEstateImg,
     buttonText: "Explore Now",
-    href: "https://first-advisor-real-estate.netlify.app/"
+    // href: "https://first-advisor-real-estate.netlify.app/"
   },
   {
     id: 5,
@@ -44,7 +44,7 @@ const slides = [
     text: 'Built to be seen, made to be shared',
     image: WebDigitalImg,
     buttonText: "Explore Now",
-    href: "https://webanddigitalsolutions.ca/"
+    // href: "https://webanddigitalsolutions.ca/"
   },
 ];
 

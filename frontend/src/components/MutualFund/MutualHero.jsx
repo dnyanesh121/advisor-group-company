@@ -7,7 +7,7 @@ const MutualHero = () => (
     label="Mutual Funds:"
     text="Invest and help your money grow."
     buttonText="Explore Now"
-    href="https://groww.in/mutual-funds" // 👈 yahan asli link daalo
+    // href="https://groww.in/mutual-funds" // 👈 yahan asli link daalo
   />
 );
 

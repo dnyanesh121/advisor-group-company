@@ -9,6 +9,7 @@ import EventNews from './pages/EventNews.jsx';
 import BlogMedia from './pages/BlogMedia.jsx';
 import Career from "./pages/Careeer.jsx"
 import ContactUs from './pages/ContactUs.jsx';
+import About from './pages/About.jsx';
 
 export default function App() {
   return (
@@ -19,6 +20,7 @@ export default function App() {
       <Route path="/loans" element={<Loans />} />
       <Route path='/real-estate' element={<RealEstate />} />
       <Route path='/web-digital' element={<WebDigital />} />
+      <Route path='/about' element={<About />} />
       <Route path='/event-news' element={<EventNews />} />
       <Route path='/blog-media' element={<BlogMedia />} />
       <Route path='career' element={<Career />} />
