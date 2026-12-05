@@ -48,6 +48,19 @@ describe('loadEnv', () => {
     expect(loadEnv({ ...base, NODE_ENV: 'test', DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true' }).DB_ALLOW_PUBLIC_KEY_RETRIEVAL).toBe(true);
   });
 
+  test('admin cookie and origin settings', () => {
+    const env = loadEnv(base);
+    expect(env.SESSION_COOKIE_NAME).toBe('__Host-fa_admin_sid');
+    expect(env.CORS_ADMIN_ORIGINS).toEqual([]);
+    expect(loadEnv({ ...base, CORS_ADMIN_ORIGINS: 'https://a.example, https://b.example' }).CORS_ADMIN_ORIGINS).toEqual([
+      'https://a.example',
+      'https://b.example',
+    ]);
+    expect(() => loadEnv({ ...base, NODE_ENV: 'production', DB_SSL: 'true', SESSION_COOKIE_NAME: 'plain_sid' })).toThrow(
+      'SESSION_COOKIE_NAME',
+    );
+  });
+
   test('production requires TLS', () => {
     expect(() => loadEnv({ ...base, NODE_ENV: 'production' })).toThrow('DB_SSL');
     expect(loadEnv({ ...base, NODE_ENV: 'production', DB_SSL: 'true' }).DB_SSL).toBe(true);

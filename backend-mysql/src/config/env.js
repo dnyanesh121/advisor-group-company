@@ -23,10 +23,20 @@ const schema = z
     // Local/CI test databases without TLS only. Refused in production.
     DB_ALLOW_PUBLIC_KEY_RETRIEVAL: boolString,
     DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
+    // Admin session cookie. Production must use the __Host- prefix (Secure, Path=/, no Domain).
+    SESSION_COOKIE_NAME: z.string().regex(/^[A-Za-z0-9_-]+$/).default('__Host-fa_admin_sid'),
+    // Allowed Origin values for the admin API. Empty in this phase (§4.7).
+    CORS_ADMIN_ORIGINS: z
+      .string()
+      .default('')
+      .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && !env.DB_SSL) {
       ctx.addIssue({ code: 'custom', path: ['DB_SSL'], message: 'TLS is required in production' });
+    }
+    if (env.NODE_ENV === 'production' && !env.SESSION_COOKIE_NAME.startsWith('__Host-')) {
+      ctx.addIssue({ code: 'custom', path: ['SESSION_COOKIE_NAME'], message: 'Production requires a __Host- cookie' });
     }
     if (env.NODE_ENV === 'production' && env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL) {
       ctx.addIssue({ code: 'custom', path: ['DB_ALLOW_PUBLIC_KEY_RETRIEVAL'], message: 'Not allowed in production' });

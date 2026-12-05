@@ -17,6 +17,7 @@ function errorHandler(logger) {
     }
     if (err instanceof AppError && err.expose) {
       const body = { success: false, message: err.message, code: err.code, requestId: req.id };
+      if (err.errors) body.errors = err.errors;
       return res.status(err.status).json(body);
     }
     logger.error({ reqId: req.id, err: { name: err && err.name, code: err && err.code, stack: err && err.stack } }, 'unhandled error');

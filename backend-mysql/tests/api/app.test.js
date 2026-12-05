@@ -4,7 +4,7 @@ const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { createLogger } = require('../../src/lib/logger');
 
-const env = { TRUST_PROXY: 0 };
+const env = { TRUST_PROXY: 0, SESSION_COOKIE_NAME: 'fa_admin_sid', CORS_ADMIN_ORIGINS: [] };
 const logger = createLogger({ level: 'silent' });
 const okPool = { query: jest.fn().mockResolvedValue([[{ 1: 1 }]]) };
 const downPool = { query: jest.fn().mockRejectedValue(Object.assign(new Error('connect ECONNREFUSED 10.0.0.1'), { code: 'ECONNREFUSED' })) };
@@ -25,16 +25,16 @@ describe('app foundation', () => {
     expect(res.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  test('healthz ok when the database answers', async () => {
-    const res = await request(app).get('/healthz');
+  test('health ok when the database answers (design §4.3)', async () => {
+    const res = await request(app).get('/health');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: 'ok' });
+    expect(res.body).toEqual({ status: 'ok', db: 'ok' });
   });
 
-  test('healthz 503 without leaking details when the database is down', async () => {
-    const res = await request(createApp({ env, logger, pool: downPool })).get('/healthz');
+  test('health 503 without leaking details when the database is down', async () => {
+    const res = await request(createApp({ env, logger, pool: downPool })).get('/health');
     expect(res.status).toBe(503);
-    expect(res.body).toEqual({ status: 'unavailable' });
+    expect(res.body).toEqual({ status: 'error', db: 'unavailable' });
     expect(res.text).not.toContain('10.0.0.1');
   });
 
@@ -44,7 +44,18 @@ describe('app foundation', () => {
     expect(res.body).toMatchObject({ success: false, message: 'Not found' });
   });
 
-  test('legacy routes are not served yet (added in Phase 4)', async () => {
+  test('legacy GET /api/contact always 401 with no data (C9, AS10)', async () => {
+    const res = await request(app).get('/api/contact');
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ success: false, message: 'Authentication required' });
+  });
+
+  test('legacy POST /api/contact not served yet (added in Phase 4)', async () => {
     expect((await request(app).post('/api/contact').send({})).status).toBe(404);
+  });
+
+  test('API content security policy is default-src none', async () => {
+    const res = await request(app).get('/');
+    expect(res.headers['content-security-policy']).toContain("default-src 'none'");
   });
 });

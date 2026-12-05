@@ -10,12 +10,19 @@ describe('server start/stop against real MySQL', () => {
     const env = { ...loadEnv(), PORT: 0 };
     const { server, stop } = await start(env, { logger: createLogger({ level: 'silent' }) });
     try {
-      const res = await request(server).get('/healthz');
+      const res = await request(server).get('/health');
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ status: 'ok' });
+      expect(res.body).toEqual({ status: 'ok', db: 'ok' });
     } finally {
       await stop();
     }
+  });
+
+  test('creates its own logger and pool when none are given', async () => {
+    const env = { ...loadEnv(), PORT: 0, LOG_LEVEL: 'silent' };
+    const { stop, sweeper } = await start(env);
+    expect(typeof sweeper.tick).toBe('function');
+    await stop();
   });
 
   test('fails fast when the database is unreachable', async () => {

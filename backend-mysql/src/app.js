@@ -6,10 +6,11 @@ const { requestId } = require('./middlewares/requestId');
 const { httpLogger } = require('./middlewares/httpLogger');
 const { notFound } = require('./middlewares/notFound');
 const { errorHandler } = require('./middlewares/errorHandler');
+const { legacyContactRouter } = require('./legacy/contact.routes');
+const { adminRouter } = require('./routes/admin');
 
 /**
- * Builds the Express app. Routers for the legacy contract (POST /api/contact,
- * GET /api/contact -> 401) and the admin API are added in later phases.
+ * Builds the Express app. POST /api/contact (legacy contract) is added in Phase 4.
  */
 function createApp({ env, logger, pool }) {
   const app = express();
@@ -18,23 +19,27 @@ function createApp({ env, logger, pool }) {
 
   app.use(requestId());
   app.use(httpLogger(logger));
-  app.use(helmet());
+  // JSON API only: the strictest content security policy (design §5.3).
+  app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } }));
 
-  // Same text as the legacy backend.
+  // Same text as the legacy backend (BL9).
   app.get('/', (req, res) => {
     res.type('text/plain').send('Backend Running');
   });
 
-  // Health check for the host. Never reveals error details.
-  app.get('/healthz', async (req, res) => {
+  // Health check (design §4.3). Never reveals error details.
+  app.get('/health', async (req, res) => {
     try {
       await pool.query('SELECT 1');
-      res.json({ status: 'ok' });
+      res.json({ status: 'ok', db: 'ok' });
     } catch (err) {
       logger.warn({ reqId: req.id, code: err && err.code }, 'health check: database unavailable');
-      res.status(503).json({ status: 'unavailable' });
+      res.status(503).json({ status: 'error', db: 'unavailable' });
     }
   });
+
+  app.use(legacyContactRouter());
+  app.use('/api/v1/admin', adminRouter({ env, pool }));
 
   app.use(notFound);
   app.use(errorHandler(logger));

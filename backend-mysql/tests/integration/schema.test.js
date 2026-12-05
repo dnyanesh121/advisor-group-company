@@ -7,6 +7,7 @@ const { loadEnv } = require('../../src/config/env');
 const { buildKnexConfig, createPool } = require('../../src/config/database');
 const { TABLES } = require('../../src/db/migrations/20261205000001_initial_schema');
 const { findActiveByExactName, listActive } = require('../../src/modules/businesses/repository');
+const { resetTestDatabase } = require('./resetDb');
 
 const env = loadEnv();
 let knex;
@@ -27,8 +28,7 @@ async function insertEnquiry(overrides = {}) {
 
 beforeAll(async () => {
   knex = knexFactory(buildKnexConfig(env));
-  await knex.migrate.rollback(undefined, true);
-  await knex.migrate.latest();
+  await resetTestDatabase(knex, env.DB_NAME);
   pool = createPool(env);
 });
 

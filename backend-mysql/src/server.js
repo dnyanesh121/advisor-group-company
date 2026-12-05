@@ -4,6 +4,7 @@ const { loadEnv, loadLocalEnvFile } = require('./config/env');
 const { createPool } = require('./config/database');
 const { createLogger } = require('./lib/logger');
 const { createApp } = require('./app');
+const { startSessionSweeper } = require('./jobs/sessionSweeper');
 
 /**
  * Starts the HTTP server. Fails fast if the database is unreachable.
@@ -16,12 +17,14 @@ async function start(env, { logger = createLogger({ level: env.LOG_LEVEL }), poo
     const s = app.listen(env.PORT, () => resolve(s));
   });
   logger.info({ port: server.address().port }, 'server started');
+  const sweeper = startSessionSweeper(pool, logger);
 
   async function stop() {
+    sweeper.stop();
     await new Promise((resolve) => server.close(resolve));
     await pool.end();
   }
-  return { server, stop };
+  return { server, stop, sweeper };
 }
 
 /* istanbul ignore next -- process entry point, exercised by the start() tests */

@@ -11,8 +11,8 @@ rejections recorded later).
 |---|---|
 | Foundation: config validation, TLS-capable pool (mysql2/promise), logging with redaction, errors, health check | Done (Phase 2) |
 | Schema: 13 tables (design §3.5) + reference data (§3.6) as Knex migrations | Done (Phase 2) |
-| Auth, sessions, RBAC, admin APIs | Phase 3 |
-| `POST /api/contact` (legacy contract), `GET /api/contact` → 401, SMS outbox, CSV, assignment | Phase 4 |
+| Admin auth (argon2id, lockout, temporary-password gate), DB sessions (30 min idle / 8 h absolute, 60 s cleanup sweeper), CSRF, RBAC + company scope, enquiries (list/detail/status/assign/classify/notes/soft delete), `GET /api/v1/admin/assignees`, users, businesses, audit logs, login/admin rate limits, `GET /api/contact` → 401 | Done (Phase 3) |
+| `POST /api/contact` (legacy contract), SMS outbox + retry, CSV export, public rate limit and CORS | Phase 4 |
 | MongoDB → MySQL migration script and dry-run | Phase 5 |
 
 `enquiries.full_name` (100) and `enquiries.subject` (150) sizes are **provisional** until
@@ -27,6 +27,15 @@ cp .env.example .env        # fill in local values; never commit .env files
 npm run migrate
 npm start
 ```
+
+## First super_admin
+
+```bash
+npm run admin:create   # interactive; password typed at a hidden prompt, never as an argument
+```
+
+Further users are created by a super_admin through `POST /api/v1/admin/users` with a
+temporary password that must be changed at first login (AS9).
 
 ## Tests
 
