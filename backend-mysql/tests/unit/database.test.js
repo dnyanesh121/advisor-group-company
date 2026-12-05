@@ -8,6 +8,10 @@ const {
   connectionOptions,
   createPool,
   buildKnexConfig,
+  migrationEnv,
+  buildMigrationKnexConfig,
+  safeKnexMessage,
+  createSafeKnexLog,
 } = require('../../src/config/database');
 
 const env = { DB_HOST: 'h', DB_PORT: 3306, DB_USER: 'u', DB_PASSWORD: 'p', DB_NAME: 'd', DB_SSL: false, DB_POOL_MAX: 10 };
@@ -57,6 +61,70 @@ describe('database configuration', () => {
     expect(conn.query).toHaveBeenCalledWith(SESSION_INIT_SQL);
   });
 
+describe('runtime vs migration credentials', () => {
+  const withMigration = { ...env, DB_MIGRATION_USER: 'fa_migrator', DB_MIGRATION_PASSWORD: 'migrator-only-secret' };
+
+  test('the runtime pool always connects as DB_USER and never receives migration credentials', () => {
+    const fakePool = { on: () => {} };
+    const mysql = { createPool: jest.fn().mockReturnValue(fakePool) };
+    createPool(withMigration, { mysql });
+    const options = mysql.createPool.mock.calls[0][0];
+    expect(options.user).toBe('u');
+    expect(options.password).toBe('p');
+    const serialized = JSON.stringify(options);
+    expect(serialized).not.toContain('fa_migrator');
+    expect(serialized).not.toContain('migrator-only-secret');
+  });
+
+  test('migration Knex config uses the migration account when set', () => {
+    const cfg = buildMigrationKnexConfig(withMigration);
+    expect(cfg.connection.user).toBe('fa_migrator');
+    expect(cfg.connection.password).toBe('migrator-only-secret');
+    expect(cfg.connection.database).toBe('d');
+  });
+
+  test('migration Knex config falls back to DB_USER when no migration account is set', () => {
+    const cfg = buildMigrationKnexConfig(env);
+    expect(cfg.connection.user).toBe('u');
+    expect(cfg.connection.password).toBe('p');
+    expect(migrationEnv(env)).toBe(env);
+  });
+
+  test('migrationEnv does not modify the original configuration', () => {
+    const original = Object.freeze({ ...withMigration });
+    const m = migrationEnv(original);
+    expect(m.DB_USER).toBe('fa_migrator');
+    expect(original.DB_USER).toBe('u');
+  });
+
+  test("migration Knex config prints only the label of Knex's own messages (no stack, host or user)", () => {
+    const lines = [];
+    const cfg = buildMigrationKnexConfig(env, { log: createSafeKnexLog((l) => lines.push(l)) });
+    const stacked = 'Acquire connection error: Error: connect ECONNREFUSED 10.0.0.5:3306\n    at TCPConnectWrap.afterConnect (node:net:1638:16)';
+    cfg.log.warn(stacked);
+    cfg.log.error("ER_ACCESS_DENIED_ERROR: Access denied for user 'fa_migrator'@'10.0.0.9' (using password: YES)");
+    cfg.log.deprecate('');
+    cfg.log.debug('anything');
+    expect(lines).toEqual(['knex warning: Acquire connection error', 'knex error: ER_ACCESS_DENIED_ERROR', 'knex deprecation: message']);
+    expect(JSON.stringify(lines)).not.toMatch(/10\.0\.0|fa_migrator|at TCPConnectWrap/);
+  });
+
+  test('migration Knex config uses the safe logger by default, writing to stderr', () => {
+    const cfg = buildMigrationKnexConfig(env);
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    cfg.log.warn('Acquire connection error: Error: boom\n    at x (/a.js:1:1)');
+    expect(spy).toHaveBeenCalledWith('knex warning: Acquire connection error');
+    spy.mockRestore();
+    expect(safeKnexMessage(undefined)).toBe('undefined');
+    expect(buildKnexConfig(env).log).toBeUndefined(); // the plain config (tests) is unchanged
+  });
+
+  test('the plain Knex config (used by tests) keeps DB_USER even when a migration account exists', () => {
+    expect(buildKnexConfig(withMigration).connection.user).toBe('u');
+  });
+});
+
+describe('knex configuration', () => {
   test('knex config uses mysql2, the migrations folder and session settings', (done) => {
     const cfg = buildKnexConfig(env);
     expect(cfg.client).toBe('mysql2');
@@ -70,4 +138,5 @@ describe('database configuration', () => {
       done();
     });
   });
+});
 });

@@ -46,6 +46,36 @@ describe('server start/stop against real MySQL', () => {
     expect(sms.drain).toHaveBeenCalledTimes(1);
   });
 
+  test('development/test (HOST unset): listens on all interfaces, as before', async () => {
+    const env = { ...loadEnv(), PORT: 0 };
+    expect(env.HOST).toBeUndefined();
+    const { server, stop } = await start(env, { logger: createLogger({ level: 'silent' }) });
+    try {
+      expect(['::', '0.0.0.0']).toContain(server.address().address);
+    } finally {
+      await stop();
+    }
+  });
+
+  test('production default (HOST 127.0.0.1): listens on loopback only, and logs the address', async () => {
+    const prodHost = loadEnv({ ...process.env, NODE_ENV: 'production', DB_SSL: 'true', DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'false', SESSION_COOKIE_NAME: '__Host-fa_admin_sid', CORS_PUBLIC_ORIGINS: 'https://www.example.com' }).HOST;
+    expect(prodHost).toBe('127.0.0.1');
+    // Same binding with the test database's (non-TLS) connection settings.
+    const env = { ...loadEnv(), PORT: 0, HOST: prodHost };
+    const lines = [];
+    const destination = { write: (chunk) => lines.push(JSON.parse(chunk)) };
+    const { server, stop } = await start(env, { logger: createLogger({ level: 'info', destination }) });
+    try {
+      const { address, port } = server.address();
+      expect(address).toBe('127.0.0.1');
+      const res = await fetch(`http://127.0.0.1:${port}/health`);
+      expect(res.status).toBe(200);
+      expect(lines.find((l) => l.msg === 'server started')).toMatchObject({ host: '127.0.0.1', port });
+    } finally {
+      await stop();
+    }
+  });
+
   test('fails fast when the database is unreachable', async () => {
     const env = { ...loadEnv(), PORT: 0, DB_PORT: 1, DB_POOL_MAX: 1 };
     const pool = require('../../src/config/database').createPool(env);

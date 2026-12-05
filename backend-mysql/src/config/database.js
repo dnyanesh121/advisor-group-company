@@ -62,6 +62,41 @@ function createPool(env, { mysql = require('mysql2/promise'), readFile } = {}) {
   return pool;
 }
 
+/**
+ * The configuration migrations connect with: the optional migration account
+ * (DB_MIGRATION_USER / DB_MIGRATION_PASSWORD) when set, otherwise the runtime account.
+ * Only knexfile.js and the rollback script use this; the application pool never does.
+ */
+function migrationEnv(env) {
+  if (!env.DB_MIGRATION_USER) return env;
+  return { ...env, DB_USER: env.DB_MIGRATION_USER, DB_PASSWORD: env.DB_MIGRATION_PASSWORD };
+}
+
+/**
+ * Knex's own logger prints full error messages and stack traces (e.g. "Acquire connection
+ * error: Error: connect ECONNREFUSED …" followed by frames). For migration commands only the
+ * leading label is kept: never the error message, host details, user names or stack frames.
+ */
+function safeKnexMessage(message) {
+  const label = String(message).split('\n')[0].split(':')[0].trim().slice(0, 80);
+  return label || 'message';
+}
+
+function createSafeKnexLog(write = (line) => console.error(line)) {
+  return {
+    warn: (m) => write(`knex warning: ${safeKnexMessage(m)}`),
+    error: (m) => write(`knex error: ${safeKnexMessage(m)}`),
+    deprecate: (m) => write(`knex deprecation: ${safeKnexMessage(m)}`),
+    debug: () => {},
+  };
+}
+
+/** Knex configuration for migrations, connecting with the migration account. */
+function buildMigrationKnexConfig(env, opts = {}) {
+  const { log, ...rest } = opts;
+  return { ...buildKnexConfig(migrationEnv(env), rest), log: log || createSafeKnexLog() };
+}
+
 /** Knex is used for schema migrations. */
 function buildKnexConfig(env, { readFile } = {}) {
   return {
@@ -89,4 +124,8 @@ module.exports = {
   connectionOptions,
   createPool,
   buildKnexConfig,
+  migrationEnv,
+  buildMigrationKnexConfig,
+  safeKnexMessage,
+  createSafeKnexLog,
 };

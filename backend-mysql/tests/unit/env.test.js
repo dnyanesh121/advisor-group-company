@@ -95,6 +95,44 @@ describe('loadEnv', () => {
     }
   });
 
+  test('HOST: unset outside production (all interfaces, unchanged); 127.0.0.1 in production', () => {
+    const prod = { ...base, NODE_ENV: 'production', DB_SSL: 'true', CORS_PUBLIC_ORIGINS: SITE };
+    expect(loadEnv(base).HOST).toBeUndefined();
+    expect(loadEnv({ ...base, NODE_ENV: 'test' }).HOST).toBeUndefined();
+    expect(loadEnv({ ...base, HOST: '' }).HOST).toBeUndefined(); // empty = unset
+    expect(loadEnv(prod).HOST).toBe('127.0.0.1');
+    expect(loadEnv({ ...prod, HOST: '' }).HOST).toBe('127.0.0.1');
+  });
+
+  test('HOST: an explicit value is kept in every environment', () => {
+    const prod = { ...base, NODE_ENV: 'production', DB_SSL: 'true', CORS_PUBLIC_ORIGINS: SITE };
+    expect(loadEnv({ ...base, HOST: '127.0.0.1' }).HOST).toBe('127.0.0.1');
+    expect(loadEnv({ ...prod, HOST: '0.0.0.0' }).HOST).toBe('0.0.0.0');
+    expect(loadEnv({ ...prod, HOST: '::1' }).HOST).toBe('::1');
+    expect(loadEnv({ ...base, HOST: 'api.internal' }).HOST).toBe('api.internal');
+  });
+
+  test('HOST: invalid values are rejected by name', () => {
+    for (const bad of ['127.0.0.1 ; rm', 'http://host', 'a/b']) {
+      expect(() => loadEnv({ ...base, HOST: bad })).toThrow('Invalid environment configuration: HOST');
+    }
+  });
+
+  test('migration credentials are optional, must be set together, and never appear in errors', () => {
+    expect(loadEnv(base).DB_MIGRATION_USER).toBeUndefined();
+    const both = loadEnv({ ...base, DB_MIGRATION_USER: 'fa_migrator', DB_MIGRATION_PASSWORD: 'migrator-secret-value' });
+    expect(both).toMatchObject({ DB_USER: 'app', DB_MIGRATION_USER: 'fa_migrator', DB_MIGRATION_PASSWORD: 'migrator-secret-value' });
+    expect(() => loadEnv({ ...base, DB_MIGRATION_USER: 'fa_migrator' })).toThrow('Invalid environment configuration: DB_MIGRATION_PASSWORD');
+    let message = '';
+    try {
+      loadEnv({ ...base, DB_MIGRATION_PASSWORD: 'migrator-secret-value' });
+    } catch (err) {
+      message = err.message;
+    }
+    expect(message).toBe('Invalid environment configuration: DB_MIGRATION_USER');
+    expect(message).not.toContain('migrator-secret-value');
+  });
+
   test('reads process.env by default', () => {
     const saved = { ...process.env };
     Object.assign(process.env, base);

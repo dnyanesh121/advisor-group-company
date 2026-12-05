@@ -18,9 +18,11 @@ async function start(env, { logger = createLogger({ level: env.LOG_LEVEL }), poo
   const smsService = sms || createSmsFromEnv(env, { pool, logger });
   const app = createApp({ env, logger, pool, sms: smsService });
   const server = await new Promise((resolve) => {
-    const s = app.listen(env.PORT, () => resolve(s));
+    // HOST unset (development/test): all interfaces, as before. Production defaults to 127.0.0.1.
+    const s = env.HOST === undefined ? app.listen(env.PORT, () => resolve(s)) : app.listen(env.PORT, env.HOST, () => resolve(s));
   });
-  logger.info({ port: server.address().port }, 'server started');
+  const { address, port } = server.address();
+  logger.info({ host: address, port }, 'server started');
   // Two separate, independent 60 s jobs (P7, AS15). Never combined.
   const sweeper = startSessionSweeper(pool, logger);
   const smsSweeper = startSmsOutboxSweeper(smsService, logger);

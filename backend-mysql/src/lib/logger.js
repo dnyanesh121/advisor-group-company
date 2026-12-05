@@ -17,6 +17,7 @@ const REDACT_PATHS = [
   '*.password_hash',
   '*.passwordHash',
   '*.DB_PASSWORD',
+  '*.DB_MIGRATION_PASSWORD',
   '*.apiKey',
   '*.mobile',
   '*.email',

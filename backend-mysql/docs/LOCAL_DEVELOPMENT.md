@@ -35,7 +35,7 @@ Three accounts, each with only what it needs:
 | Account | Database | Privileges | Used by |
 |---|---|---|---|
 | `fa_app` | `fa_dev` | `SELECT, INSERT, UPDATE, DELETE` | the API (`npm start` / `npm run dev`) and `npm run admin:create` |
-| `fa_migrator` | `fa_dev` | the above + `CREATE, ALTER, DROP, INDEX, REFERENCES` | `npm run migrate` / `migrate:status` only |
+| `fa_migrator` | `fa_dev` | the above + `CREATE, ALTER, DROP, INDEX, REFERENCES` | `npm run migrate` / `migrate:status` / `migrate:rollback` only |
 | `fa_test` | `fa_test` | `ALL PRIVILEGES` on `fa_test` only | integration tests, which drop and recreate every table |
 
 Pick your own local passwords. They go only into your git-ignored `.env` / `.env.test`
@@ -133,6 +133,10 @@ CORS_ADMIN_ORIGINS=
 CORS_PUBLIC_ORIGINS=http://localhost:5173
 
 FAST2SMS_API_KEY=
+
+HOST=
+DB_MIGRATION_USER=
+DB_MIGRATION_PASSWORD=
 ```
 
 Why these values differ from production:
@@ -144,6 +148,8 @@ Why these values differ from production:
 | `CORS_PUBLIC_ORIGINS` | `http://localhost:5173` | The Vite dev server's default address. Browsers calling `POST /api/contact` from any other origin get `403 ORIGIN_NOT_ALLOWED`. Exact origins only (`scheme://host[:port]`, no path, no trailing slash), comma-separated. Production requires at least one, `https://` only. |
 | `CORS_ADMIN_ORIGINS` | empty | There is no admin web UI yet. Requests without an `Origin` header (curl) are allowed. |
 | `TRUST_PROXY` | `0` | Nothing sits in front of the API locally. |
+| `HOST` | empty | Listen on all interfaces (the default outside production). Production defaults to `127.0.0.1`. |
+| `DB_MIGRATION_USER` / `DB_MIGRATION_PASSWORD` | empty | The migration account is passed only to the migration commands (section 5), so its password is not stored here. If you prefer, put `fa_migrator` and its password here: only migrations use them, never the running API. |
 | `FAST2SMS_API_KEY` | empty | **Keep it empty.** Enquiries are still saved; each SMS is recorded as `skipped/no_api_key`. A real key would send real SMS to whatever mobile number you type. |
 
 Invalid configuration stops the API at start with a message that lists only the
@@ -155,25 +161,26 @@ environment variables.
 
 ## 5. Create the tables (migrations)
 
-Migrations run as `fa_migrator`. Its password is typed at a hidden prompt and passed to
-this one command only, so it is never stored in `.env` or your shell history; all other
+Migrations run as `fa_migrator`, through `DB_MIGRATION_USER` / `DB_MIGRATION_PASSWORD`
+(used only by the migration commands). Its password is typed at a hidden prompt and passed
+to these commands only, so it is never stored in `.env` or your shell history; all other
 settings come from `.env`.
 
 ```bash
 read -rs -p 'fa_migrator password: ' MIGRATOR_PASSWORD; echo
-DB_USER=fa_migrator DB_PASSWORD="$MIGRATOR_PASSWORD" npm run migrate
-DB_USER=fa_migrator DB_PASSWORD="$MIGRATOR_PASSWORD" npm run migrate:status
+DB_MIGRATION_USER=fa_migrator DB_MIGRATION_PASSWORD="$MIGRATOR_PASSWORD" npm run migrate
+DB_MIGRATION_USER=fa_migrator DB_MIGRATION_PASSWORD="$MIGRATOR_PASSWORD" npm run migrate:status
 unset MIGRATOR_PASSWORD
 ```
 
 PowerShell:
 
 ```powershell
-$env:DB_USER = 'fa_migrator'
-$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'fa_migrator password' -AsSecureString)).Password
+$env:DB_MIGRATION_USER = 'fa_migrator'
+$env:DB_MIGRATION_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'fa_migrator password' -AsSecureString)).Password
 npm run migrate
 npm run migrate:status
-Remove-Item Env:DB_USER, Env:DB_PASSWORD
+Remove-Item Env:DB_MIGRATION_USER, Env:DB_MIGRATION_PASSWORD
 ```
 
 Expected: three migrations applied, none pending:
@@ -187,9 +194,14 @@ Expected: three migrations applied, none pending:
 The database then holds 13 tables (plus Knex's two bookkeeping tables), the six
 businesses, four statuses and three roles, and **zero** enquiries (fresh start).
 
-> **Never run `npm run migrate:rollback`** against a database you care about: it uses
-> `--all` and drops every table. To start over locally, drop and recreate `fa_dev`
-> (section 2) and migrate again.
+> Migration commands require `NODE_ENV` to be set (your `.env` sets `development`); without
+> it they refuse to run.
+>
+> `npm run migrate:rollback` undoes **one batch** (the most recent `npm run migrate`), newest
+> migration first. Locally it needs no confirmation, so on a fresh database it undoes all
+> three migrations and **drops every table**. Pass the migration account the same way as
+> above. To start over locally, either run it once and migrate again, or drop and recreate
+> `fa_dev` (section 2). Production safeguards: see "Migration rollback safety" in the README.
 
 ## 6. Create the first super_admin
 

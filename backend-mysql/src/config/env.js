@@ -25,12 +25,19 @@ const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(5000),
+    // Interface to listen on. Unset: all interfaces outside production (unchanged behaviour),
+    // 127.0.0.1 in production so the API is reachable only through the local reverse proxy.
+    HOST: z.string().regex(/^[A-Za-z0-9.:-]{1,253}$/).optional(),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
     TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
     DB_HOST: z.string().min(1),
     DB_PORT: z.coerce.number().int().min(1).max(65535).default(3306),
     DB_USER: z.string().min(1),
     DB_PASSWORD: z.string().min(1),
+    // Optional migration account, used only by knexfile.js (npm run migrate / migrate:rollback).
+    // Both or neither. When unset, migrations fall back to DB_USER / DB_PASSWORD.
+    DB_MIGRATION_USER: z.string().min(1).optional(),
+    DB_MIGRATION_PASSWORD: z.string().min(1).optional(),
     DB_NAME: z.string().regex(/^[A-Za-z0-9_]+$/),
     DB_SSL: boolString,
     DB_SSL_CA: z.string().min(1).optional(),
@@ -64,7 +71,13 @@ const schema = z
     if (env.NODE_ENV === 'production' && env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL) {
       ctx.addIssue({ code: 'custom', path: ['DB_ALLOW_PUBLIC_KEY_RETRIEVAL'], message: 'Not allowed in production' });
     }
-  });
+    // A migration user without its password (or the reverse) is a configuration mistake.
+    if (Boolean(env.DB_MIGRATION_USER) !== Boolean(env.DB_MIGRATION_PASSWORD)) {
+      const missing = env.DB_MIGRATION_USER ? 'DB_MIGRATION_PASSWORD' : 'DB_MIGRATION_USER';
+      ctx.addIssue({ code: 'custom', path: [missing], message: 'DB_MIGRATION_USER and DB_MIGRATION_PASSWORD must be set together' });
+    }
+  })
+  .transform((env) => ({ ...env, HOST: env.HOST ?? (env.NODE_ENV === 'production' ? '127.0.0.1' : undefined) }));
 
 /**
  * Validate configuration. Errors list only variable NAMES, never values,

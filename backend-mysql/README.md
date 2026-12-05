@@ -83,7 +83,7 @@ nvm use                     # Node 22 (.nvmrc)
 npm ci
 cp .env.example .env        # fill in local values; never commit .env files
 # migrations run as the migration account (see the guide, section 5)
-DB_USER=fa_migrator DB_PASSWORD="$MIGRATOR_PASSWORD" npm run migrate
+DB_MIGRATION_USER=fa_migrator DB_MIGRATION_PASSWORD="$MIGRATOR_PASSWORD" npm run migrate
 npm run admin:create        # first super_admin
 npm run dev                 # or npm start; stop with Ctrl+C
 bash scripts/local-enquiry-examples.sh   # one enquiry per website form, local API only
@@ -136,3 +136,35 @@ See `.env.example` for every name. Phase 4 adds `CORS_PUBLIC_ORIGINS` (required 
 production) and `FAST2SMS_API_KEY` (optional). `TRUST_PROXY` must match the number of
 proxies in front of the app (E3): with the wrong value the per-IP public rate limit
 would count every visitor as one address.
+
+* `HOST`: interface to listen on. Unset: all interfaces outside production (unchanged);
+  `127.0.0.1` in production, so only a reverse proxy on the same machine can reach the API.
+  Set it explicitly to change that.
+* `DB_MIGRATION_USER` / `DB_MIGRATION_PASSWORD` (optional, set both or neither): the
+  account `npm run migrate`, `migrate:status` and `migrate:rollback` connect with
+  (`knexfile.js`). The running API never uses them: its pool always connects as `DB_USER`.
+  When unset, migrations fall back to `DB_USER` / `DB_PASSWORD`.
+
+## Migration rollback safety
+
+`npm run migrate:rollback` (`scripts/migrate-rollback.js`, `src/db/rollback.js`) rolls back
+**one batch** only, newest migration first; there is no "roll back everything" command.
+
+* All migration commands (`migrate`, `migrate:status`, `migrate:rollback`, raw `knex`) refuse
+  to run unless `NODE_ENV` is set explicitly to `development`, `test` or `production`
+  (a local `.env` may supply it). A shell that forgot `NODE_ENV` can never fall back to the
+  unprotected behaviour. The API itself keeps its default (`development`).
+* A **protected** database is any of: `NODE_ENV=production`, `DB_SSL=true`, or a `DB_HOST`
+  that is not a loopback address (`localhost`, `127.x.x.x`, `::1`). Database names play no
+  part.
+* On a local, non-TLS, non-production database it runs without confirmation.
+* On a protected database it is refused unless deliberately confirmed with the exact
+  database name: `npm run migrate:rollback -- --confirm-production-rollback=<DB_NAME>`.
+  The check happens before any database connection.
+* On a protected database a batch containing the initial schema migration is always
+  refused, even when confirmed (its rollback drops every table): fix forward or restore
+  from a backup.
+* The raw Knex commands `knex migrate:rollback` and `knex migrate:down` are refused on
+  protected databases by `knexfile.js`.
+* Errors are reported by code only (no messages, stack traces or credentials).
+* Exit codes: 0 rolled back or nothing to do, 2 refused, 1 error.
