@@ -8,11 +8,14 @@ const { notFound } = require('./middlewares/notFound');
 const { errorHandler } = require('./middlewares/errorHandler');
 const { legacyContactRouter } = require('./legacy/contact.routes');
 const { adminRouter } = require('./routes/admin');
+const { publicRouter } = require('./routes/public');
+const { createSmsFromEnv } = require('./modules/sms/service');
 
 /**
- * Builds the Express app. POST /api/contact (legacy contract) is added in Phase 4.
+ * Builds the Express app. `sms` is the outbox service; when omitted it is built from
+ * configuration (FAST2SMS_API_KEY). Tests always pass one with a fake transport.
  */
-function createApp({ env, logger, pool }) {
+function createApp({ env, logger, pool, sms = createSmsFromEnv(env, { pool, logger }) }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', env.TRUST_PROXY);
@@ -38,8 +41,9 @@ function createApp({ env, logger, pool }) {
     }
   });
 
+  app.use(publicRouter({ env, pool, logger, sms }));
   app.use(legacyContactRouter());
-  app.use('/api/v1/admin', adminRouter({ env, pool }));
+  app.use('/api/v1/admin', adminRouter({ env, pool, logger, sms }));
 
   app.use(notFound);
   app.use(errorHandler(logger));

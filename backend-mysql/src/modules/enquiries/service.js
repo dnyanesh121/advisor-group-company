@@ -4,6 +4,8 @@ const { AppError } = require('../../lib/errors');
 const { withTransaction } = require('../../lib/db');
 const { recordAudit } = require('../audit/repository');
 const { isEligibleAssignee } = require('../admin-users/eligibility');
+const { SECURITY } = require('../../config/security');
+const sms = require('../sms/repository');
 const repo = require('./repository');
 
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Enquiry not found');
@@ -139,4 +141,60 @@ async function addNote(pool, { ctx, scope, publicId, note }) {
   });
 }
 
-module.exports = { getEnquiry, updateEnquiry, softDelete, listNotes, addNote };
+const conflict = (code, message) => new AppError(409, code, message);
+
+/**
+ * Manual SMS retry (§4.10, AS7). Never automatic. Creates a NEW outbox row
+ * (manual_retry, requested_by_admin_id) and audits it in the same transaction.
+ * The enquiry row is locked, so concurrent retries for one enquiry are serialised.
+ * Checks, in order:
+ *   key missing → SMS_DISABLED
+ *   (a) a pending/sending attempt exists → SMS_RETRY_IN_PROGRESS
+ *   (b) any attempt was sent → SMS_ALREADY_SENT
+ *   latest attempt is not failed or skipped/daily_cap (including no attempt at all) → SMS_RETRY_NOT_ALLOWED
+ *   (c) latest is failed/unknown_outcome without acknowledgeDuplicateRisk → SMS_OUTCOME_UNKNOWN
+ *   (d) 3 attempts for this mobile in 24 h → SMS_DAILY_LIMIT (re-checked under the per-mobile lock at send time)
+ */
+async function requestSmsRetry(pool, { ctx, scope, publicId, acknowledgeDuplicateRisk, smsEnabled }) {
+  return withTransaction(pool, async (conn) => {
+    const row = await loadScoped({ pool, db: conn, ctx, scope, publicId, forUpdate: true, operation: 'sms.retry' });
+    if (!smsEnabled) throw conflict('SMS_DISABLED', 'SMS sending is not configured');
+    const [attempts] = await conn.query(
+      'SELECT id, status, status_reason FROM sms_notifications WHERE enquiry_id = ? ORDER BY id DESC',
+      [row.id],
+    );
+    if (attempts.some((a) => a.status === 'pending' || a.status === 'sending')) {
+      throw conflict('SMS_RETRY_IN_PROGRESS', 'An SMS for this enquiry is already queued or being sent');
+    }
+    if (attempts.some((a) => a.status === 'sent')) throw conflict('SMS_ALREADY_SENT', 'An SMS for this enquiry was already sent');
+    const latest = attempts[0];
+    const retryable = latest && (latest.status === 'failed' || (latest.status === 'skipped' && latest.status_reason === 'daily_cap'));
+    if (!retryable) throw conflict('SMS_RETRY_NOT_ALLOWED', 'Only a failed or daily-limit-skipped SMS can be retried');
+    if (latest.status_reason === 'unknown_outcome' && acknowledgeDuplicateRisk !== true) {
+      throw conflict('SMS_OUTCOME_UNKNOWN', 'The previous SMS may have been delivered. Set acknowledgeDuplicateRisk to retry.');
+    }
+    if ((await sms.countRecentAttempts(conn, row.mobile)) >= SECURITY.sms.maxAttemptsPerMobilePer24h) {
+      throw conflict('SMS_DAILY_LIMIT', 'The SMS limit for this mobile number has been reached for the last 24 hours');
+    }
+    const smsId = await sms.insertOutboxRow(conn, {
+      enquiryId: row.id,
+      trigger: 'manual_retry',
+      requestedByAdminId: ctx.adminId,
+      enabled: true,
+    });
+    await recordAudit(conn, {
+      ...ctx,
+      action: 'sms.retry_requested',
+      entityType: 'enquiry',
+      entityId: publicId,
+      changes: {
+        smsId: String(smsId),
+        previous: { status: latest.status, reason: latest.status_reason },
+        acknowledgeDuplicateRisk: acknowledgeDuplicateRisk === true,
+      },
+    });
+    return { smsId };
+  });
+}
+
+module.exports = { getEnquiry, updateEnquiry, softDelete, listNotes, addNote, requestSmsRetry };

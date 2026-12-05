@@ -6,6 +6,7 @@ const path = require('node:path');
 const { loadEnv, loadLocalEnvFile } = require('../../src/config/env');
 
 const base = { DB_HOST: 'db.local', DB_USER: 'app', DB_PASSWORD: 'placeholder', DB_NAME: 'fa_app' };
+const SITE = 'https://www.website.example';
 
 describe('loadEnv', () => {
   test('applies defaults and coerces types', () => {
@@ -43,7 +44,7 @@ describe('loadEnv', () => {
 
   test('public key retrieval is refused in production', () => {
     expect(() =>
-      loadEnv({ ...base, NODE_ENV: 'production', DB_SSL: 'true', DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true' }),
+      loadEnv({ ...base, NODE_ENV: 'production', DB_SSL: 'true', CORS_PUBLIC_ORIGINS: SITE, DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true' }),
     ).toThrow('DB_ALLOW_PUBLIC_KEY_RETRIEVAL');
     expect(loadEnv({ ...base, NODE_ENV: 'test', DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true' }).DB_ALLOW_PUBLIC_KEY_RETRIEVAL).toBe(true);
   });
@@ -56,14 +57,42 @@ describe('loadEnv', () => {
       'https://a.example',
       'https://b.example',
     ]);
-    expect(() => loadEnv({ ...base, NODE_ENV: 'production', DB_SSL: 'true', SESSION_COOKIE_NAME: 'plain_sid' })).toThrow(
+    expect(() => loadEnv({ ...base, NODE_ENV: 'production', DB_SSL: 'true', CORS_PUBLIC_ORIGINS: SITE, SESSION_COOKIE_NAME: 'plain_sid' })).toThrow(
       'SESSION_COOKIE_NAME',
     );
   });
 
   test('production requires TLS', () => {
-    expect(() => loadEnv({ ...base, NODE_ENV: 'production' })).toThrow('DB_SSL');
-    expect(loadEnv({ ...base, NODE_ENV: 'production', DB_SSL: 'true' }).DB_SSL).toBe(true);
+    expect(() => loadEnv({ ...base, NODE_ENV: 'production', CORS_PUBLIC_ORIGINS: SITE })).toThrow('DB_SSL');
+    expect(loadEnv({ ...base, NODE_ENV: 'production', DB_SSL: 'true', CORS_PUBLIC_ORIGINS: SITE }).DB_SSL).toBe(true);
+  });
+
+  test('public CORS origins: exact origins only; required (https) in production', () => {
+    expect(loadEnv(base).CORS_PUBLIC_ORIGINS).toEqual([]);
+    expect(loadEnv({ ...base, CORS_PUBLIC_ORIGINS: 'https://a.example, http://localhost:5173' }).CORS_PUBLIC_ORIGINS).toEqual([
+      'https://a.example',
+      'http://localhost:5173',
+    ]);
+    for (const bad of ['https://a.example/', 'https://a.example/path', 'a.example', 'ftp://a.example', '*', 'https://*.example']) {
+      expect(() => loadEnv({ ...base, CORS_PUBLIC_ORIGINS: bad })).toThrow('CORS_PUBLIC_ORIGINS');
+    }
+    expect(() => loadEnv({ ...base, CORS_ADMIN_ORIGINS: 'https://a.example/' })).toThrow('CORS_ADMIN_ORIGINS');
+    const prod = { ...base, NODE_ENV: 'production', DB_SSL: 'true' };
+    expect(() => loadEnv(prod)).toThrow('CORS_PUBLIC_ORIGINS');
+    expect(() => loadEnv({ ...prod, CORS_PUBLIC_ORIGINS: 'http://a.example' })).toThrow('CORS_PUBLIC_ORIGINS');
+    expect(loadEnv({ ...prod, CORS_PUBLIC_ORIGINS: SITE }).CORS_PUBLIC_ORIGINS).toEqual([SITE]);
+  });
+
+  test('FAST2SMS_API_KEY is optional and its value never appears in errors', () => {
+    expect(loadEnv(base).FAST2SMS_API_KEY).toBeUndefined();
+    expect(loadEnv({ ...base, FAST2SMS_API_KEY: '' }).FAST2SMS_API_KEY).toBeUndefined();
+    const key = ['placeholder', 'sms', 'value'].join('-');
+    expect(loadEnv({ ...base, FAST2SMS_API_KEY: key }).FAST2SMS_API_KEY).toBe(key);
+    try {
+      loadEnv({ ...base, FAST2SMS_API_KEY: key, DB_NAME: 'bad name' });
+    } catch (err) {
+      expect(err.message).not.toContain(key);
+    }
   });
 
   test('reads process.env by default', () => {

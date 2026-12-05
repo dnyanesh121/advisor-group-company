@@ -6,6 +6,20 @@ const { parseEnv } = require('node:util');
 const { z } = require('zod');
 
 const boolString = z.enum(['true', 'false']).default('false').transform((v) => v === 'true');
+const originList = z
+  .string()
+  .default('')
+  .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean));
+
+/** An exact browser origin: scheme://host[:port], no path, no trailing slash. */
+function isExactOrigin(value) {
+  try {
+    const u = new URL(value);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && u.origin === value && !u.hostname.includes('*');
+  } catch {
+    return false;
+  }
+}
 
 const schema = z
   .object({
@@ -26,10 +40,11 @@ const schema = z
     // Admin session cookie. Production must use the __Host- prefix (Secure, Path=/, no Domain).
     SESSION_COOKIE_NAME: z.string().regex(/^[A-Za-z0-9_-]+$/).default('__Host-fa_admin_sid'),
     // Allowed Origin values for the admin API. Empty in this phase (§4.7).
-    CORS_ADMIN_ORIGINS: z
-      .string()
-      .default('')
-      .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
+    CORS_ADMIN_ORIGINS: originList,
+    // Website origins allowed to call POST /api/contact from a browser (§5.3, E4).
+    CORS_PUBLIC_ORIGINS: originList,
+    // Optional. Without it, enquiries are saved and their SMS is recorded as skipped (BL6).
+    FAST2SMS_API_KEY: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && !env.DB_SSL) {
@@ -37,6 +52,14 @@ const schema = z
     }
     if (env.NODE_ENV === 'production' && !env.SESSION_COOKIE_NAME.startsWith('__Host-')) {
       ctx.addIssue({ code: 'custom', path: ['SESSION_COOKIE_NAME'], message: 'Production requires a __Host- cookie' });
+    }
+    for (const key of ['CORS_PUBLIC_ORIGINS', 'CORS_ADMIN_ORIGINS']) {
+      const bad = env[key].some((o) => !isExactOrigin(o) || (env.NODE_ENV === 'production' && !o.startsWith('https://')));
+      if (bad) ctx.addIssue({ code: 'custom', path: [key], message: 'Each entry must be an exact origin' });
+    }
+    // Without allowed website origins the browser forms cannot submit: refuse to start.
+    if (env.NODE_ENV === 'production' && env.CORS_PUBLIC_ORIGINS.length === 0) {
+      ctx.addIssue({ code: 'custom', path: ['CORS_PUBLIC_ORIGINS'], message: 'Required in production' });
     }
     if (env.NODE_ENV === 'production' && env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL) {
       ctx.addIssue({ code: 'custom', path: ['DB_ALLOW_PUBLIC_KEY_RETRIEVAL'], message: 'Not allowed in production' });

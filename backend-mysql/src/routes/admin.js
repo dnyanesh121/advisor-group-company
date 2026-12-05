@@ -15,7 +15,7 @@ const { auditRouter } = require('../modules/audit/routes');
  * auth (deny by default) → per-session rate limit → CSRF → temporary-password gate →
  * permission → company scope → handler.
  */
-function adminRouter({ env, pool }) {
+function adminRouter({ env, pool, logger, sms }) {
   const cookieName = env.SESSION_COOKIE_NAME;
   const router = express.Router();
   router.use(originCheck(env.CORS_ADMIN_ORIGINS));
@@ -30,7 +30,7 @@ function adminRouter({ env, pool }) {
   router.use(requirePasswordCurrent());
 
   router.use(sessionRouter({ pool, cookieName }));
-  router.use(enquiriesRouter({ pool }));
+  router.use(enquiriesRouter({ pool, sms, logger }));
   router.use(usersRouter({ pool }));
   router.use(businessesRouter({ pool }));
   router.use(auditRouter({ pool }));

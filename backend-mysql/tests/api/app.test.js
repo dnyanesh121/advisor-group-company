@@ -4,7 +4,7 @@ const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { createLogger } = require('../../src/lib/logger');
 
-const env = { TRUST_PROXY: 0, SESSION_COOKIE_NAME: 'fa_admin_sid', CORS_ADMIN_ORIGINS: [] };
+const env = { TRUST_PROXY: 0, SESSION_COOKIE_NAME: 'fa_admin_sid', CORS_ADMIN_ORIGINS: [], CORS_PUBLIC_ORIGINS: [] };
 const logger = createLogger({ level: 'silent' });
 const okPool = { query: jest.fn().mockResolvedValue([[{ 1: 1 }]]) };
 const downPool = { query: jest.fn().mockRejectedValue(Object.assign(new Error('connect ECONNREFUSED 10.0.0.1'), { code: 'ECONNREFUSED' })) };
@@ -50,8 +50,23 @@ describe('app foundation', () => {
     expect(res.body).toEqual({ success: false, message: 'Authentication required' });
   });
 
-  test('legacy POST /api/contact not served yet (added in Phase 4)', async () => {
-    expect((await request(app).post('/api/contact').send({})).status).toBe(404);
+  test('POST /api/contact is served: validation runs before any database access (Phase 4)', async () => {
+    okPool.query.mockClear();
+    const res = await request(app).post('/api/contact').send({});
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ success: false, message: 'Validation failed' });
+    expect(okPool.query).not.toHaveBeenCalled();
+  });
+
+  test('other methods on the public paths are not served', async () => {
+    expect((await request(app).get('/api/v1/enquiries')).status).toBe(404);
+    expect((await request(app).put('/api/contact').send({})).status).toBe(404);
+  });
+
+  test('without FAST2SMS_API_KEY the app builds a disabled SMS service (nothing can be sent)', () => {
+    const { createSmsFromEnv } = require('../../src/modules/sms/service');
+    expect(createSmsFromEnv(env, { pool: okPool, logger }).enabled).toBe(false);
+    expect(createSmsFromEnv({ ...env, FAST2SMS_API_KEY: 'k' }, { pool: okPool, logger }).enabled).toBe(true);
   });
 
   test('API content security policy is default-src none', async () => {

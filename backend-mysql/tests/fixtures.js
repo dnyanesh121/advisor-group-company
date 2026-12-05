@@ -14,4 +14,6 @@ module.exports = {
   COMMON_PW: ['qwerty', '123456'].join(''),
   COMMON_PW_2: ['password', '1234'].join(''),
   NOT_CURRENT: join('nope', 'nope', 'nope'),
+  // Placeholder Fast2SMS key for fake transports. Never a real key.
+  FAKE_SMS_KEY: join('fake', 'sms', 'key'),
 };

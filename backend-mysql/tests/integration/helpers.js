@@ -8,10 +8,12 @@ const { buildKnexConfig, createPool } = require('../../src/config/database');
 const { createApp } = require('../../src/app');
 const { createLogger } = require('../../src/lib/logger');
 const { createUser: createUserService } = require('../../src/modules/admin-users/service');
+const { createSmsService } = require('../../src/modules/sms/service');
+const { createFast2SmsClient } = require('../../src/modules/sms/fast2sms');
 const { resetTestDatabase } = require('./resetDb');
 
 const env = loadEnv();
-const { PW } = require('../fixtures');
+const { PW, FAKE_SMS_KEY } = require('../fixtures');
 const ADMIN = '/api/v1/admin';
 const silent = createLogger({ level: 'silent' });
 
@@ -22,9 +24,31 @@ async function setupDb() {
   return { knex, pool };
 }
 
+/**
+ * Fake Fast2SMS transport: records every request and answers from `responses`
+ * (a function or a fixed reply). Nothing ever leaves the process.
+ */
+function fakeTransport(reply = () => ({ return: true, request_id: 'fake-req-1' })) {
+  const calls = [];
+  const transport = async (url, init) => {
+    calls.push({ url, init, body: JSON.parse(init.body) });
+    const r = typeof reply === 'function' ? await reply(calls.length) : reply;
+    if (r instanceof Error) throw r;
+    return { status: 200, json: async () => r };
+  };
+  transport.calls = calls;
+  return transport;
+}
+
+/** SMS service for tests. Without a transport it is disabled (no client): nothing can be sent. */
+function makeSms(pool, { transport, logger = silent, ...opts } = {}) {
+  const client = transport ? createFast2SmsClient({ apiKey: FAKE_SMS_KEY, transport }) : null;
+  return createSmsService({ pool, logger, client, ...opts });
+}
+
 /** Each app instance has its own in-memory rate limiters; sessions live in MySQL. */
-function makeApp(pool) {
-  return createApp({ env, logger: silent, pool });
+function makeApp(pool, { sms = makeSms(pool), appEnv = env, logger = silent } = {}) {
+  return createApp({ env: appEnv, logger, pool, sms });
 }
 
 async function createUser(pool, { email, name, role, businesses = [], password = PW, mustChangePassword = false }) {
@@ -84,4 +108,4 @@ function as(app, s) {
   return { get: wrap('get'), post: wrap('post'), patch: wrap('patch'), put: wrap('put'), delete: wrap('delete') };
 }
 
-module.exports = { env, PW, ADMIN, setupDb, makeApp, createUser, login, sessionFrom, insertEnquiry, auditRows, as, request };
+module.exports = { env, PW, ADMIN, silent, setupDb, makeApp, makeSms, fakeTransport, createUser, login, sessionFrom, insertEnquiry, auditRows, as, request };
