@@ -13,7 +13,8 @@ rejections recorded later).
 | Schema: 13 tables (design §3.5) + reference data (§3.6) as Knex migrations | Done (Phase 2) |
 | Admin auth (argon2id, lockout, temporary-password gate), DB sessions (30 min idle / 8 h absolute, 60 s cleanup sweeper), CSRF, RBAC + company scope, enquiries (list/detail/status/assign/classify/notes/soft delete), `GET /api/v1/admin/assignees`, users, businesses, audit logs, login/admin rate limits, `GET /api/contact` → 401 | Done (Phase 3) |
 | `POST /api/contact` + `POST /api/v1/enquiries` (legacy contract), public CORS allow-list, 16 kB JSON body, public rate limit, durable SMS outbox (Fast2SMS, 60 s outbox sweeper, 3 per mobile per 24 h, manual retry with safeguards), scoped CSV export, OpenAPI document | Done (Phase 4) |
-| MongoDB → MySQL migration script and dry-run | Phase 5 |
+| Migration tooling (Phase 5A): validation, masked reports, decisions, idempotent batched upsert on `legacy_mongo_id`, dry run, `--since` watermark, reconciliation, duplicate detection, rollback export, aggregate field-length measurement. **Synthetic source only; no MongoDB adapter or driver** (docs/MIGRATION.md) | Done (Phase 5A) |
+| MongoDB source adapter, E13 measurement, real dry run and load | Phase 5B (not authorized) |
 
 ### Provisional field limits (AS1)
 
@@ -59,6 +60,12 @@ Failed SMS are never retried automatically: an admin uses
 BOM, `Cache-Control: no-store`, formula-injection protection, 10 exports / hour / user,
 and writes an `enquiry.exported` audit row (filters and row count only). Exported
 files contain customer data: follow the handling rules in design §4.12.
+
+## Data migration (Phase 5A)
+
+`npm run data:migrate`, `npm run data:export-since` and `npm run data:measure`: see
+[docs/MIGRATION.md](docs/MIGRATION.md). In Phase 5A they accept only generated synthetic
+records (and only with a `*_test` database for the load); `--source mongo` is refused.
 
 ## Local setup
 
