@@ -6,6 +6,10 @@ const INTERESTS = ['Insurance', 'Mutual Funds', 'Loans', 'Real Estate', 'Web and
 
 const INITIAL = { name: '', mobile: '', email: '', interest: '', message: '' };
 
+// Same pattern as ContactUs/Getintouch.jsx: set VITE_API_URL (e.g. in frontend/.env.local)
+// to point the form at another API; without it, the live Render backend is used.
+const API_URL = import.meta.env.VITE_API_URL || 'https://advisor-group-company-1.onrender.com';
+
 export default function ContactUs({ onSubmit }) {
   const [form, setForm] = useState(INITIAL);
   const [sending, setSending] = useState(false);
@@ -23,7 +27,7 @@ const handleSubmit = async (e) => {
 
   try {
     const response = await axios.post(
-      "https://advisor-group-company-1.onrender.com/api/contact",
+      `${API_URL}/api/contact`,
       form
     );
 
