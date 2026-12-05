@@ -263,7 +263,9 @@ describe('rollbackCommand (the npm script)', () => {
   const deps = (overrides = {}) => ({
     argv: [],
     loadLocalEnvFile: jest.fn(),
-    loadEnv: jest.fn((source) => ({ ...DEV, ...source })),
+    // Only NODE_ENV comes from the source: the rest of the target is the fixed DEV fixture, so the
+    // tests never inherit raw shell or CI variables (e.g. DB_SSL="false", a non-empty string).
+    loadEnv: jest.fn((source) => ({ ...DEV, NODE_ENV: source.NODE_ENV })),
     createKnexFor: jest.fn(() => fakeKnex({ rows: [] })),
     log: fakeLog(),
     ...overrides,
@@ -318,10 +320,17 @@ describe('rollbackCommand (the npm script)', () => {
 
   test('defaults: process.env and console', async () => {
     const spy = jest.spyOn(console, 'log').mockImplementation(() => {});
-    const d = deps();
-    delete d.log;
-    expect(await rollbackCommand(d)).toBe(EXIT.OK); // jest runs with NODE_ENV=test
-    spy.mockRestore();
+    const restoreNodeEnv = jest.replaceProperty(process.env, 'NODE_ENV', 'test');
+    try {
+      const d = deps();
+      delete d.log;
+      expect(await rollbackCommand(d)).toBe(EXIT.OK);
+      expect(d.loadEnv).toHaveBeenCalledWith(process.env); // the default source
+      expect(spy).toHaveBeenCalled(); // the default log
+    } finally {
+      restoreNodeEnv.restore();
+      spy.mockRestore();
+    }
   });
 });
 
