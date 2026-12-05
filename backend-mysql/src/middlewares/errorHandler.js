@@ -1,6 +1,7 @@
 'use strict';
 
 const { AppError } = require('../lib/errors');
+const { safeError } = require('../lib/lifecycle');
 
 /**
  * Final error handler. Responses never contain stack traces, SQL, or internal
@@ -20,7 +21,8 @@ function errorHandler(logger) {
       if (err.errors) body.errors = err.errors;
       return res.status(err.status).json(body);
     }
-    logger.error({ reqId: req.id, err: { name: err && err.name, code: err && err.code, stack: err && err.stack } }, 'unhandled error');
+    // Never the raw message or stack: they can contain customer data or SQL values.
+    logger.error({ reqId: req.id, err: safeError(err) }, 'unhandled error');
     return res.status(500).json({ success: false, message: 'Internal server error', requestId: req.id });
   };
 }

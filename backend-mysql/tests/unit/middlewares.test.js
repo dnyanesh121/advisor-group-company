@@ -74,4 +74,29 @@ describe('errorHandler', () => {
   test('handles a null error safely', () => {
     expect(handle(null).statusCode).toBe(500);
   });
+
+  test('logs class, code and frames only: never the message or raw stack', () => {
+    logger.error.mockClear();
+    const err = new Error("Duplicate entry 'customer@example.com' for key 'uk_x'; mobile 9876543210");
+    err.code = 'ER_DUP_ENTRY';
+    err.sql = "INSERT INTO enquiries (full_name) VALUES ('Ravi Kumar')";
+    handle(err);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    const [obj, msg] = logger.error.mock.calls[0];
+    expect(msg).toBe('unhandled error');
+    expect(obj.reqId).toBe('r1');
+    expect(Object.keys(obj.err).sort()).toEqual(['code', 'errorClass', 'frames']);
+    expect(obj.err).toMatchObject({ errorClass: 'Error', code: 'ER_DUP_ENTRY' });
+    expect(obj.err.frames.length).toBeGreaterThan(0);
+    const logged = JSON.stringify(obj);
+    for (const pii of ['customer@example.com', '9876543210', 'Ravi Kumar', 'Duplicate entry', 'INSERT INTO']) {
+      expect(logged).not.toContain(pii);
+    }
+  });
+
+  test('a thrown non-Error value is logged by type only', () => {
+    logger.error.mockClear();
+    expect(handle('customer@example.com').statusCode).toBe(500);
+    expect(logger.error.mock.calls[0][0]).toEqual({ reqId: 'r1', err: { valueType: 'string' } });
+  });
 });

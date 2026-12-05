@@ -7,6 +7,7 @@ const { createApp } = require('./app');
 const { startSessionSweeper } = require('./jobs/sessionSweeper');
 const { startSmsOutboxSweeper } = require('./jobs/smsOutboxSweeper');
 const { createSmsFromEnv } = require('./modules/sms/service');
+const { installProcessHandlers, safeError } = require('./lib/lifecycle');
 
 /**
  * Starts the HTTP server. Fails fast if the database is unreachable.
@@ -47,15 +48,11 @@ if (require.main === module) {
   const logger = createLogger({ level: env.LOG_LEVEL });
   start(env, { logger })
     .then(({ stop }) => {
-      const shutdown = (signal) => {
-        logger.info({ signal }, 'shutting down');
-        stop().then(() => process.exit(0), () => process.exit(1));
-      };
-      process.on('SIGTERM', shutdown);
-      process.on('SIGINT', shutdown);
+      // Bounded graceful shutdown on SIGTERM/SIGINT; safe logging for unexpected errors.
+      installProcessHandlers({ logger, stop });
     })
     .catch((err) => {
-      logger.fatal({ code: err && err.code }, 'startup failed');
+      logger.fatal({ err: safeError(err) }, 'startup failed');
       process.exit(1);
     });
 }

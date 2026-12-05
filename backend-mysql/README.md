@@ -19,6 +19,7 @@ retention decision (P1).
 | Admin auth (argon2id, lockout, temporary-password gate), DB sessions (30 min idle / 8 h absolute, 60 s cleanup sweeper), CSRF, RBAC + company scope, enquiries (list/detail/status/assign/classify/notes/soft delete), `GET /api/v1/admin/assignees`, users, businesses, audit logs, login/admin rate limits, `GET /api/contact` → 401 | Done (Phase 3) |
 | `POST /api/contact` + `POST /api/v1/enquiries` (legacy contract), public CORS allow-list, 16 kB JSON body, public rate limit, durable SMS outbox (Fast2SMS, 60 s outbox sweeper, 3 per mobile per 24 h, manual retry with safeguards), scoped CSV export, OpenAPI document | Done (Phase 4) |
 | Fresh start: Phase 5A migration tooling removed; `enquiries.legacy_mongo_id` dropped by a reversible migration; AS1 limits final | Done |
+| Local development guide (`docs/LOCAL_DEVELOPMENT.md`), `.nvmrc`, `npm run dev`, local enquiry examples; bounded graceful shutdown (10 s) and safe logging of unexpected process errors | Done (Phase 6A) |
 
 ### Field limits (AS1, final)
 
@@ -72,12 +73,32 @@ The file contains PII: handle it as design §10.3 requires.
 
 ## Local setup
 
+Full step-by-step guide: **[docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md)**
+(MySQL 8 database and least-privilege users, native or Docker; `.env` for plain-HTTP
+local use; migrations; first admin; start/stop; both website forms; admin login and
+CSRF with curl; tests; troubleshooting). In short:
+
 ```bash
+nvm use                     # Node 22 (.nvmrc)
 npm ci
 cp .env.example .env        # fill in local values; never commit .env files
-npm run migrate
-npm start
+# migrations run as the migration account (see the guide, section 5)
+DB_USER=fa_migrator DB_PASSWORD="$MIGRATOR_PASSWORD" npm run migrate
+npm run admin:create        # first super_admin
+npm run dev                 # or npm start; stop with Ctrl+C
+bash scripts/local-enquiry-examples.sh   # one enquiry per website form, local API only
 ```
+
+## Process lifecycle
+
+SIGTERM or SIGINT starts a graceful shutdown: stop the background jobs, stop accepting
+connections and let in-flight requests finish, wait for SMS sends in progress, close the
+database pool, exit 0. It is bounded by `SHUTDOWN_TIMEOUT_MS` (10 s, `src/lib/lifecycle.js`):
+past that the process logs `graceful shutdown timed out; forcing exit` and exits 1, so a
+process manager should allow longer than 10 s before it kills the process. An uncaught
+exception or unhandled promise rejection is logged with the error class, code and stack
+frames only (never the message, which could contain customer data), then the same bounded
+shutdown runs and the process exits 1.
 
 ## First super_admin
 
