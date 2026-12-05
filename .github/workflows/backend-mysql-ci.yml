@@ -1,0 +1,61 @@
+name: backend-mysql-ci
+
+on:
+  push:
+    paths:
+      - 'backend-mysql/**'
+      - 'frontend/src/components/Contactus.jsx'
+      - '.github/workflows/backend-mysql-ci.yml'
+  pull_request:
+    paths:
+      - 'backend-mysql/**'
+      - 'frontend/src/components/Contactus.jsx'
+      - '.github/workflows/backend-mysql-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-mysql
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          MYSQL_DATABASE: fa_test
+          MYSQL_USER: fa_test
+          # Disposable CI-only database; the value is generated per run, not a stored secret.
+          MYSQL_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      NODE_ENV: test
+      LOG_LEVEL: silent
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_USER: fa_test
+      DB_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+      DB_NAME: fa_test
+      DB_SSL: 'false'
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend-mysql/package-lock.json
+      - run: npm ci
+      - name: Dependency audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Unit, API and MySQL integration tests with coverage gate (80 %)
+        run: npm run test:ci

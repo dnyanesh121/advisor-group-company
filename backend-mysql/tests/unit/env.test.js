@@ -1,0 +1,94 @@
+'use strict';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { loadEnv, loadLocalEnvFile } = require('../../src/config/env');
+
+const base = { DB_HOST: 'db.local', DB_USER: 'app', DB_PASSWORD: 'placeholder', DB_NAME: 'fa_app' };
+
+describe('loadEnv', () => {
+  test('applies defaults and coerces types', () => {
+    const env = loadEnv(base);
+    expect(env).toMatchObject({ NODE_ENV: 'development', PORT: 5000, DB_PORT: 3306, DB_SSL: false, TRUST_PROXY: 0, DB_POOL_MAX: 10 });
+    expect(Object.isFrozen(env)).toBe(true);
+  });
+
+  test('parses DB_SSL and numeric values', () => {
+    const env = loadEnv({ ...base, DB_SSL: 'true', PORT: '8080', TRUST_PROXY: '1' });
+    expect(env.DB_SSL).toBe(true);
+    expect(env.PORT).toBe(8080);
+    expect(env.TRUST_PROXY).toBe(1);
+  });
+
+  test('treats empty values as unset', () => {
+    expect(loadEnv({ ...base, DB_SSL_CA: '' }).DB_SSL_CA).toBeUndefined();
+  });
+
+  test('lists missing variable names without revealing any value', () => {
+    expect(() => loadEnv({ DB_PASSWORD: 'zzzzzzzzzzzz' })).toThrow(
+      'Invalid environment configuration: DB_HOST, DB_NAME, DB_USER',
+    );
+    try {
+      loadEnv({ ...base, DB_PORT: 'abc' });
+    } catch (err) {
+      expect(err.message).not.toContain(base.DB_PASSWORD);
+      expect(err.message).toContain('DB_PORT');
+    }
+  });
+
+  test('rejects unsafe database names', () => {
+    expect(() => loadEnv({ ...base, DB_NAME: 'x; DROP' })).toThrow('DB_NAME');
+  });
+
+  test('public key retrieval is refused in production', () => {
+    expect(() =>
+      loadEnv({ ...base, NODE_ENV: 'production', DB_SSL: 'true', DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true' }),
+    ).toThrow('DB_ALLOW_PUBLIC_KEY_RETRIEVAL');
+    expect(loadEnv({ ...base, NODE_ENV: 'test', DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true' }).DB_ALLOW_PUBLIC_KEY_RETRIEVAL).toBe(true);
+  });
+
+  test('production requires TLS', () => {
+    expect(() => loadEnv({ ...base, NODE_ENV: 'production' })).toThrow('DB_SSL');
+    expect(loadEnv({ ...base, NODE_ENV: 'production', DB_SSL: 'true' }).DB_SSL).toBe(true);
+  });
+
+  test('reads process.env by default', () => {
+    const saved = { ...process.env };
+    Object.assign(process.env, base);
+    try {
+      expect(loadEnv().DB_HOST).toBe('db.local');
+    } finally {
+      for (const k of Object.keys(base)) if (!(k in saved)) delete process.env[k];
+    }
+  });
+});
+
+describe('loadLocalEnvFile', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fa-env-'));
+  const key = 'FA_UNIT_TEST_ONLY_VAR';
+
+  afterEach(() => delete process.env[key]);
+
+  test('loads a local file outside production', () => {
+    fs.writeFileSync(path.join(dir, '.env.unit'), `${key}=loaded\nKEEP=from-file\n`);
+    const target = { NODE_ENV: 'test', KEEP: 'already-set' };
+    expect(loadLocalEnvFile('.env.unit', { cwd: dir, env: target })).toBe(true);
+    expect(target[key]).toBe('loaded');
+    expect(target.KEEP).toBe('already-set'); // existing values are never overwritten
+  });
+
+  test('never loads files in production', () => {
+    const target = { NODE_ENV: 'production' };
+    expect(loadLocalEnvFile('.env.unit', { cwd: dir, env: target })).toBe(false);
+    expect(target[key]).toBeUndefined();
+  });
+
+  test('returns false when the file does not exist', () => {
+    expect(loadLocalEnvFile('.env.missing', { cwd: dir, env: {} })).toBe(false);
+  });
+
+  test('uses defaults when called without arguments', () => {
+    expect(typeof loadLocalEnvFile()).toBe('boolean');
+  });
+});

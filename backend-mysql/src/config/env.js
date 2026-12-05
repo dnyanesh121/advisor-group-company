@@ -1,0 +1,67 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { parseEnv } = require('node:util');
+const { z } = require('zod');
+
+const boolString = z.enum(['true', 'false']).default('false').transform((v) => v === 'true');
+
+const schema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(5000),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
+    DB_HOST: z.string().min(1),
+    DB_PORT: z.coerce.number().int().min(1).max(65535).default(3306),
+    DB_USER: z.string().min(1),
+    DB_PASSWORD: z.string().min(1),
+    DB_NAME: z.string().regex(/^[A-Za-z0-9_]+$/),
+    DB_SSL: boolString,
+    DB_SSL_CA: z.string().min(1).optional(),
+    // Local/CI test databases without TLS only. Refused in production.
+    DB_ALLOW_PUBLIC_KEY_RETRIEVAL: boolString,
+    DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV === 'production' && !env.DB_SSL) {
+      ctx.addIssue({ code: 'custom', path: ['DB_SSL'], message: 'TLS is required in production' });
+    }
+    if (env.NODE_ENV === 'production' && env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL) {
+      ctx.addIssue({ code: 'custom', path: ['DB_ALLOW_PUBLIC_KEY_RETRIEVAL'], message: 'Not allowed in production' });
+    }
+  });
+
+/**
+ * Validate configuration. Errors list only variable NAMES, never values,
+ * so a misconfiguration can never leak a password into logs.
+ */
+function loadEnv(source = process.env) {
+  // Treat empty values (e.g. "DB_SSL_CA=") as unset.
+  const cleaned = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== ''));
+  const result = schema.safeParse(cleaned);
+  if (!result.success) {
+    const names = [...new Set(result.error.issues.map((i) => i.path.join('.')))].sort();
+    throw new Error(`Invalid environment configuration: ${names.join(', ')}`);
+  }
+  return Object.freeze(result.data);
+}
+
+/**
+ * Local development/test convenience only: load a git-ignored env file.
+ * Never used in production, where the host injects environment variables.
+ * Variables already present in the environment are not overwritten.
+ */
+function loadLocalEnvFile(file = '.env', { cwd = process.cwd(), env = process.env } = {}) {
+  if (env.NODE_ENV === 'production') return false;
+  const full = path.resolve(cwd, file);
+  if (!fs.existsSync(full)) return false;
+  const parsed = parseEnv(fs.readFileSync(full, 'utf8'));
+  for (const [key, value] of Object.entries(parsed)) {
+    if (env[key] === undefined) env[key] = value;
+  }
+  return true;
+}
+
+module.exports = { loadEnv, loadLocalEnvFile };
