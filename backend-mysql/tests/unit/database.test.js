@@ -14,7 +14,7 @@ const env = { DB_HOST: 'h', DB_PORT: 3306, DB_USER: 'u', DB_PASSWORD: 'p', DB_NA
 const PEM = '-----BEGIN CERTIFICATE-----\nABC\n-----END CERTIFICATE-----\n';
 
 describe('database configuration', () => {
-  test('strict SQL mode prevents silent truncation (AS13)', () => {
+  test('strict SQL mode prevents silent truncation', () => {
     expect(SESSION_SQL_MODE).toContain('STRICT_TRANS_TABLES');
     expect(SESSION_INIT_SQL).toContain("time_zone = '+00:00'");
   });

@@ -16,10 +16,7 @@
     "test": "jest --selectProjects unit api",
     "test:integration": "jest --selectProjects integration --runInBand",
     "test:ci": "jest --runInBand --coverage",
-    "admin:create": "node scripts/create-admin.js",
-    "data:migrate": "node scripts/migrate-from-mongo.js",
-    "data:export-since": "node scripts/export-enquiries-since.js",
-    "data:measure": "node scripts/measure-field-lengths.js"
+    "admin:create": "node scripts/create-admin.js"
   },
   "dependencies": {
     "@zxcvbn-ts/language-common": "^4.2.0",

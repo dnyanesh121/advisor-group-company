@@ -23,13 +23,13 @@ afterAll(async () => {
 });
 
 /**
- * Guard against application/schema mismatch (AS1 interim decision). If either side changes
- * without the other, this suite fails. Column sizes themselves are NOT changed in Phase 4.
+ * Guard against application/schema mismatch (AS1, final limits). If either side changes
+ * without the other, this suite fails.
  */
-describe('provisional AS1 limits match the schema', () => {
-  test('limits are one frozen shared constant, marked provisional', () => {
+describe('final AS1 limits match the schema', () => {
+  test('limits are one frozen shared constant with the approved final values', () => {
     expect(Object.isFrozen(ENQUIRY_LIMITS)).toBe(true);
-    expect(ENQUIRY_LIMITS).toEqual({ provisional: true, name: 100, subject: 150, message: 2000, email: 254 });
+    expect(ENQUIRY_LIMITS).toEqual({ name: 100, subject: 150, message: 2000, email: 254 });
   });
 
   test('name and subject limits equal their VARCHAR sizes (characters)', () => {

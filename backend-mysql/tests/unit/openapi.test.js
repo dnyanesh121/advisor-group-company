@@ -57,13 +57,14 @@ describe('OpenAPI document (docs/openapi.json)', () => {
     }
   });
 
-  test('public submission schema states the provisional limits from the shared constant', () => {
+  test('public submission schema states the final limits from the shared constant', () => {
     const p = doc.components.schemas.EnquirySubmission.properties;
     expect(p.name.maxLength).toBe(ENQUIRY_LIMITS.name);
     expect(p.subject.maxLength).toBe(ENQUIRY_LIMITS.subject);
     expect(p.message.maxLength).toBe(ENQUIRY_LIMITS.message);
     expect(p.email.maxLength).toBe(ENQUIRY_LIMITS.email);
-    for (const f of ['name', 'subject', 'message']) expect(p[f].description).toMatch(/PROVISIONAL/);
+    for (const f of ['name', 'subject', 'message']) expect(p[f].description).toContain(`Max ${ENQUIRY_LIMITS[f]} characters`);
+    expect(JSON.stringify(doc)).not.toMatch(/PROVISIONAL|E13/);
     expect(doc.components.responses.TooManyRequests.description).toContain(PUBLIC_LIMIT_MESSAGE);
   });
 

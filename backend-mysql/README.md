@@ -1,9 +1,14 @@
 # backend-mysql
 
 Node.js 22 + Express 5 + MySQL 8 backend for First Advisor Group. It replaces the
-MongoDB backend in `../backend` (kept only as the data-migration source and for the
-approved rollback window). Design: *MySQL Migration Design V3.3* (plus the PC1/PC2
-rejections recorded later).
+MongoDB backend in `../backend`, which stays untouched for the approved rollback window
+only. Design: *MySQL Migration Design V3.3* (plus the PC1/PC2 rejections and the
+fresh-start decision recorded later).
+
+**Fresh start (approved):** MySQL starts with zero enquiries. No historical MongoDB
+enquiries are imported, so there is no data-migration tooling (AS13, E13 and E8 are
+obsolete). MongoDB data is not deleted by this project; its handling follows the
+retention decision (P1).
 
 ## Status
 
@@ -13,17 +18,14 @@ rejections recorded later).
 | Schema: 13 tables (design §3.5) + reference data (§3.6) as Knex migrations | Done (Phase 2) |
 | Admin auth (argon2id, lockout, temporary-password gate), DB sessions (30 min idle / 8 h absolute, 60 s cleanup sweeper), CSRF, RBAC + company scope, enquiries (list/detail/status/assign/classify/notes/soft delete), `GET /api/v1/admin/assignees`, users, businesses, audit logs, login/admin rate limits, `GET /api/contact` → 401 | Done (Phase 3) |
 | `POST /api/contact` + `POST /api/v1/enquiries` (legacy contract), public CORS allow-list, 16 kB JSON body, public rate limit, durable SMS outbox (Fast2SMS, 60 s outbox sweeper, 3 per mobile per 24 h, manual retry with safeguards), scoped CSV export, OpenAPI document | Done (Phase 4) |
-| Migration tooling (Phase 5A): validation, masked reports, decisions, idempotent batched upsert on `legacy_mongo_id`, dry run, `--since` watermark, reconciliation, duplicate detection, rollback export, aggregate field-length measurement. **Synthetic source only; no MongoDB adapter or driver** (docs/MIGRATION.md) | Done (Phase 5A) |
-| MongoDB source adapter, E13 measurement, real dry run and load | Phase 5B (not authorized) |
+| Fresh start: Phase 5A migration tooling removed; `enquiries.legacy_mongo_id` dropped by a reversible migration; AS1 limits final | Done |
 
-### Provisional field limits (AS1)
+### Field limits (AS1, final)
 
-Name 100, subject 150 and message 2000 characters are **provisional** (AS1 is conditional)
-until the read-only field-length measurement of the legacy data (E13). They live in one
-module, `src/config/limits.js`; `tests/integration/limits.test.js` fails if they and the
-schema columns ever disagree. Lengths are counted in Unicode code points, like MySQL.
-Strict SQL mode means oversized values are rejected, never truncated. **Production
-cutover stays blocked until AS1 is final.**
+Name 100, subject 150 and message 2000 characters (email 254). They live in one module,
+`src/config/limits.js`; `tests/integration/limits.test.js` fails if they and the schema
+columns ever disagree. Lengths are counted in Unicode code points, like MySQL. Strict SQL
+mode means oversized values are rejected, never truncated.
 
 ## API
 
@@ -61,11 +63,12 @@ BOM, `Cache-Control: no-store`, formula-injection protection, 10 exports / hour 
 and writes an `enquiry.exported` audit row (filters and row count only). Exported
 files contain customer data: follow the handling rules in design §4.12.
 
-## Data migration (Phase 5A)
+## Rollback hand-off (D7)
 
-`npm run data:migrate`, `npm run data:export-since` and `npm run data:measure`: see
-[docs/MIGRATION.md](docs/MIGRATION.md). In Phase 5A they accept only generated synthetic
-records (and only with a `*_test` database for the load); `--source mongo` is refused.
+If a rollback to the old backend is ever needed, enquiries received in MySQL after cutover
+are handed off with the audited, permission-protected admin export: as a super_admin,
+`GET /api/v1/admin/enquiries/export?from=<cutover time, ISO 8601>` (see *CSV export*).
+The file contains PII: handle it as design §10.3 requires.
 
 ## Local setup
 

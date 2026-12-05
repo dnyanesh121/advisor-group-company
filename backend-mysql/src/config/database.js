@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-/** Enforced on every connection so MySQL never silently truncates or coerces data (AS13). */
+/** Enforced on every connection so MySQL never silently truncates or coerces data (strict SQL mode). */
 const SESSION_SQL_MODE = [
   'STRICT_TRANS_TABLES',
   'NO_ZERO_IN_DATE',

@@ -229,7 +229,7 @@ describe('validation (BL1, BL2, D4, AS2, AS4)', () => {
   });
 });
 
-describe('provisional AS1 limits (name 100, subject 150, message 2000; code points)', () => {
+describe('final AS1 limits (name 100, subject 150, message 2000; code points)', () => {
   test('values at the limit are accepted and stored unchanged', async () => {
     const body = F2({ name: 'n'.repeat(100), subject: 's'.repeat(150), message: 'm'.repeat(2000) });
     const res = await post('/api/contact', body);

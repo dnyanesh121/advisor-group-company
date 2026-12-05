@@ -20,7 +20,7 @@ const optionalString = () =>
 const optionalText = (max) => optionalString().refine(...maxChars(max));
 
 /**
- * Public enquiry body (§4.8, D4, AS1 provisional, AS2, AS4). Unknown fields are stripped,
+ * Public enquiry body (§4.8, D4, AS1 final limits, AS2, AS4). Unknown fields are stripped,
  * not rejected (§4.4), so both website forms and older API clients keep working.
  */
 const enquiryBody = z.object({

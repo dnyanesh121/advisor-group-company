@@ -3,7 +3,7 @@
   "info": {
     "title": "First Advisor Group API (backend-mysql)",
     "version": "0.4.0",
-    "description": "Node.js 22 + Express 5 + MySQL 8 replacement for the legacy MongoDB backend. API only (C2). Public enquiry submission keeps the legacy `POST /api/contact` contract used by both website forms. Admin API under `/api/v1/admin` uses a session cookie plus `X-CSRF-Token` on non-GET requests. Field limits for name (100), subject (150) and message (2000) are PROVISIONAL (AS1 conditional, pending E13)."
+    "description": "Node.js 22 + Express 5 + MySQL 8 replacement for the legacy MongoDB backend. API only (C2). Public enquiry submission keeps the legacy `POST /api/contact` contract used by both website forms. Admin API under `/api/v1/admin` uses a session cookie plus `X-CSRF-Token` on non-GET requests. Field limits are final (AS1): name 100, subject 150 and message 2000 characters, counted in Unicode code points."
   },
   "servers": [
     {
@@ -2166,7 +2166,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100,
-            "description": "Trimmed; no control characters. Max PROVISIONAL (AS1)."
+            "description": "Trimmed; no control characters. Max 100 characters (Unicode code points, AS1 final)."
           },
           "mobile": {
             "type": "string",
@@ -2193,7 +2193,7 @@
               "null"
             ],
             "maxLength": 150,
-            "description": "Max PROVISIONAL (AS1)."
+            "description": "Max 150 characters (Unicode code points, AS1 final)."
           },
           "message": {
             "type": [
@@ -2201,7 +2201,7 @@
               "null"
             ],
             "maxLength": 2000,
-            "description": "Max PROVISIONAL (AS1)."
+            "description": "Max 2000 characters (Unicode code points, AS1 final)."
           }
         }
       },

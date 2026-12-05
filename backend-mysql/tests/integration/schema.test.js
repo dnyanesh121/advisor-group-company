@@ -130,7 +130,7 @@ describe('constraints and data preservation', () => {
     await expect(insertEnquiry({ full_name: '   ' })).rejects.toMatchObject({ code: ER_CHECK_CONSTRAINT_VIOLATED });
   });
 
-  test('oversized values are rejected, never silently truncated (AS1, AS13)', async () => {
+  test('oversized values are rejected, never silently truncated (AS1, strict SQL mode)', async () => {
     await expect(insertEnquiry({ full_name: 'x'.repeat(101) })).rejects.toMatchObject({ code: 'ER_DATA_TOO_LONG' });
     await expect(insertEnquiry({ subject: 'y'.repeat(151) })).rejects.toMatchObject({ code: 'ER_DATA_TOO_LONG' });
   });
@@ -139,9 +139,8 @@ describe('constraints and data preservation', () => {
     await expect(insertEnquiry({ business_id: 999 })).rejects.toMatchObject({ code: 'ER_NO_REFERENCED_ROW_2' });
   });
 
-  test('legacy Mongo id is unique (idempotent migration)', async () => {
-    await insertEnquiry({ legacy_mongo_id: 'a'.repeat(24) });
-    await expect(insertEnquiry({ legacy_mongo_id: 'a'.repeat(24) })).rejects.toMatchObject({ code: 'ER_DUP_ENTRY' });
+  test('no legacy MongoDB id column: fresh start, nothing imported', async () => {
+    await expect(insertEnquiry({ legacy_mongo_id: 'a'.repeat(24) })).rejects.toMatchObject({ code: 'ER_BAD_FIELD_ERROR' });
   });
 
   test('utf8mb4 text round-trips unchanged (Hindi, Marathi, emoji)', async () => {
@@ -169,6 +168,37 @@ describe('constraints and data preservation', () => {
 });
 
 describe('migrations are reversible in development', () => {
+  const legacyColumn = async () => {
+    const [rows] = await pool.query(
+      `SELECT c.COLUMN_TYPE AS type, c.IS_NULLABLE AS nullable,
+              (SELECT COUNT(*) FROM information_schema.STATISTICS st
+               WHERE st.TABLE_SCHEMA = c.TABLE_SCHEMA AND st.TABLE_NAME = 'enquiries'
+                 AND st.INDEX_NAME = 'uk_enquiries_legacy_mongo_id' AND st.NON_UNIQUE = 0) AS uniqueKey
+       FROM information_schema.COLUMNS c
+       WHERE c.TABLE_SCHEMA = DATABASE() AND c.TABLE_NAME = 'enquiries' AND c.COLUMN_NAME = 'legacy_mongo_id'`,
+    );
+    return rows[0] ? { ...rows[0], uniqueKey: Number(rows[0].uniqueKey) } : null;
+  };
+
+  test('drop_legacy_mongo_id: down restores the column and key, up drops them, and up refuses to drop held values', async () => {
+    expect(await legacyColumn()).toBeNull();
+    const [completed] = await knex.migrate.list();
+    expect(completed[completed.length - 1].name).toBe('20261206000001_drop_legacy_mongo_id.js');
+
+    await knex.migrate.down();
+    expect(await legacyColumn()).toEqual({ type: 'char(24)', nullable: 'YES', uniqueKey: 1 });
+
+    const id = await insertEnquiry({ legacy_mongo_id: 'b'.repeat(24) });
+    await expect(knex.migrate.up()).rejects.toThrow('Refusing to drop enquiries.legacy_mongo_id');
+    expect(await legacyColumn()).not.toBeNull(); // nothing dropped
+
+    await pool.query('UPDATE enquiries SET legacy_mongo_id = NULL WHERE id = ?', [id]);
+    await knex.migrate.up();
+    expect(await legacyColumn()).toBeNull();
+    const [, pending] = await knex.migrate.list();
+    expect(pending).toEqual([]);
+  });
+
   test('down/up/down leaves only knex bookkeeping, then up restores all tables', async () => {
     const count = async () => {
       const [[r]] = await pool.query(
