@@ -136,6 +136,16 @@
   }
 }
 
+/* Inline field error: shown only for an invalid field */
+.contact__field [aria-invalid='true'] {
+  border-color: var(--brand-red, #d93a25);
+}
+
+.contact__error {
+  font-size: 13px;
+  color: var(--brand-red, #d93a25);
+}
+
 /* Inline enquiry status (same colours as .gt__status); takes no space while empty */
 .contact__status {
   margin: 0;

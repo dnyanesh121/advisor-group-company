@@ -44,7 +44,7 @@ describe('final AS1 limits match the schema', () => {
   });
 
   test('the public validator enforces exactly these limits', () => {
-    const base = { name: 'n', mobile: '9876543210' };
+    const base = { name: 'nn', mobile: '9876543210', email: 'a@example.com', message: 'm' };
     for (const field of ['name', 'subject', 'message']) {
       const max = ENQUIRY_LIMITS[field];
       expect(enquiryBody.safeParse({ ...base, [field]: 'x'.repeat(max) }).success).toBe(true);

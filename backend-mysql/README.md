@@ -35,9 +35,12 @@ the code.
 
 ### Public enquiry (`POST /api/contact`, alias `POST /api/v1/enquiries`)
 
-* Same contract as the legacy backend for both website forms: `name` and 10-digit
-  `mobile` required; `email`, `interest`, `subject`, `message` optional (empty = not
-  supplied). Unknown fields are stripped.
+* Same endpoints and response shapes as the legacy backend for both website forms.
+  Required: `name` (trimmed, 2–100 characters), `mobile` (exactly 10 digits; spaces,
+  letters, symbols, `+91` and one repeated digit such as `9999999999` are rejected),
+  `email` (stored lower-case) and `message` (at most 2000 characters). Optional:
+  `interest`, `subject` (at most 150; empty = not supplied). Unknown fields are stripped.
+  A 400 lists one message per invalid field.
 * `interest`: empty → Unassigned; otherwise an exact, case-sensitive business name
   (AS4); anything else → 400. `email` uses the browser `type=email` rule (AS2).
 * `201 { success: true, data: { id, createdAt } }`: no customer data echoed (AS3).

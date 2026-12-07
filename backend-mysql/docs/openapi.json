@@ -2158,27 +2158,28 @@
         "type": "object",
         "required": [
           "name",
-          "mobile"
+          "mobile",
+          "email",
+          "message"
         ],
-        "description": "Unknown fields are stripped. Empty optional strings are treated as not supplied.",
+        "description": "Unknown fields are stripped. Empty optional strings (interest, subject) are treated as not supplied. A 400 lists one message per invalid field.",
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1,
+            "minLength": 2,
             "maxLength": 100,
-            "description": "Trimmed; no control characters. Max 100 characters (Unicode code points, AS1 final)."
+            "description": "Required. Trimmed; 2 to 100 characters; no control characters. Max 100 characters (Unicode code points, AS1 final)."
           },
           "mobile": {
             "type": "string",
-            "pattern": "^[0-9]{10}$"
+            "pattern": "^[0-9]{10}$",
+            "description": "Required. Exactly 10 digits as a string: no spaces, letters, symbols or +91. A single digit repeated ten times (e.g. 9999999999) is rejected. No starting-digit rule (D4)."
           },
           "email": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
+            "minLength": 1,
             "maxLength": 254,
-            "description": "Optional; if present, browser type=email format (AS2). Stored lower-case."
+            "description": "Required. Browser type=email format (AS2). Trimmed and stored lower-case."
           },
           "interest": {
             "type": [
@@ -2196,12 +2197,10 @@
             "description": "Max 150 characters (Unicode code points, AS1 final)."
           },
           "message": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
+            "minLength": 1,
             "maxLength": 2000,
-            "description": "Max 2000 characters (Unicode code points, AS1 final)."
+            "description": "Required. Trimmed; must not be empty. Max 2000 characters (Unicode code points, AS1 final)."
           }
         }
       },

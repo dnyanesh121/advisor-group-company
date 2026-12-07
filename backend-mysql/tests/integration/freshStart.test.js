@@ -59,10 +59,10 @@ describe('fresh MySQL start', () => {
     // F2 (Contact Us page): name, email, mobile, subject, message; no interest.
     const f2 = await h.request(app).post('/api/contact').send({
       name: 'Synthetic Person Two',
-      email: '',
+      email: 'synthetic.two@example.test',
       mobile: '9000000102',
       subject: 'Synthetic subject',
-      message: '',
+      message: 'Synthetic enquiry two',
     });
     for (const res of [f1, f2]) {
       expect(res.status).toBe(201);

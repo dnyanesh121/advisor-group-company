@@ -94,10 +94,10 @@ describe('legacy form contract (BL1–BL8, AS3)', () => {
     }
   });
 
-  test('F1 with no interest selected ("") and an empty message → Unassigned, message NULL (§1.7)', async () => {
-    const res = await post('/api/contact', F1({ interest: '', message: '' }));
+  test('F1 with no interest selected ("") → Unassigned (§1.7)', async () => {
+    const res = await post('/api/contact', F1({ interest: '' }));
     expect(res.status).toBe(201);
-    expect(await stored(res.body.data.id)).toMatchObject({ business: null, message: null });
+    expect(await stored(res.body.data.id)).toMatchObject({ business: null, message: 'Need a home loan' });
   });
 
   test('F2 payload (no interest field) → Unassigned, never auto-mapped to Group of Companies (C1, C8)', async () => {
@@ -131,10 +131,10 @@ describe('legacy form contract (BL1–BL8, AS3)', () => {
     expect(await stored(res.body.data.id)).toMatchObject({ full_name: 'Asha', email: 'asha@example.com', business: 'insurance', message: 'hi' });
   });
 
-  test('null optional fields are treated as not supplied', async () => {
-    const res = await post('/api/contact', { name: 'N', mobile: '9000000000', email: null, interest: null, subject: null, message: null });
+  test('null optional fields (interest, subject) are treated as not supplied', async () => {
+    const res = await post('/api/contact', { name: 'Nina', mobile: '9000000000', email: 'nina@example.com', interest: null, subject: null, message: 'Hi' });
     expect(res.status).toBe(201);
-    expect(await stored(res.body.data.id)).toMatchObject({ email: null, business: null, subject: null, message: null });
+    expect(await stored(res.body.data.id)).toMatchObject({ email: 'nina@example.com', business: null, subject: null, message: 'Hi' });
   });
 
   test('GET /api/contact is still always 401 (C9, AS10)', async () => {
@@ -144,49 +144,87 @@ describe('legacy form contract (BL1–BL8, AS3)', () => {
   });
 });
 
-describe('validation (BL1, BL2, D4, AS2, AS4)', () => {
-  test('400 body keeps the legacy shape with field errors', async () => {
+describe('validation (BL1, BL2, D4, AS2, AS4, Phase 7 field rules)', () => {
+  const without = (body, field) => {
+    const copy = { ...body };
+    delete copy[field];
+    return copy;
+  };
+  const expectFieldError = (res, field, message) => {
+    expect(res.status).toBe(400);
+    expect(res.body.errors).toEqual([{ field, message }]);
+  };
+
+  test('400 body keeps the legacy shape with one clear message per required field', async () => {
     const res = await post('/api/contact', {});
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ success: false, message: 'Validation failed' });
-    expect(errorsFor(res).sort()).toEqual(['mobile', 'name']);
-    expect(res.body.errors.find((e) => e.field === 'name').message).toBe('Name is required');
-    expect(res.body.errors.find((e) => e.field === 'mobile').message).toBe('Mobile is required');
+    expect(res.body.errors).toEqual([
+      { field: 'name', message: 'Name is required' },
+      { field: 'mobile', message: 'Mobile is required' },
+      { field: 'email', message: 'Email is required' },
+      { field: 'message', message: 'Message is required' },
+    ]);
   });
 
-  test('name required, trimmed non-empty, no control characters', async () => {
-    for (const name of ['', '   ', 'Bad\u0000Name', 'Tab\tName', 'New\nLine', 'Del\u007f']) {
-      const res = await post('/api/contact', F2({ name }));
-      expect(res.status).toBe(400);
-      expect(errorsFor(res)).toEqual(['name']);
+  test('name: required, trimmed, 2–100 characters, no control characters', async () => {
+    for (const name of ['', '   ', null]) expectFieldError(await post('/api/contact', F2({ name })), 'name', 'Name is required');
+    expectFieldError(await post('/api/contact', without(F2(), 'name')), 'name', 'Name is required');
+    for (const name of ['A', '  B  ', '🙏']) {
+      expectFieldError(await post('/api/contact', F2({ name })), 'name', 'Name must be at least 2 characters');
     }
+    for (const name of ['Bad\u0000Name', 'Tab\tName', 'New\nLine', 'Del\u007f']) {
+      expectFieldError(await post('/api/contact', F2({ name })), 'name', 'Control characters are not allowed');
+    }
+    const res = await post('/api/contact', F2({ name: '  Al  ' }));
+    expect(res.status).toBe(201);
+    expect((await stored(res.body.data.id)).full_name).toBe('Al');
   });
 
-  test('mobile must be exactly 10 digits, as a string, without spaces', async () => {
-    for (const mobile of ['987654321', '98765432100', '98765abcde', ' 9876543210', '98765 43210', 9876543210, '']) {
-      const res = await post('/api/contact', F2({ mobile }));
-      expect(res.status).toBe(400);
-      expect(errorsFor(res)).toEqual(['mobile']);
-    }
+  test('mobile: exactly 10 digits as a string; no spaces, letters, symbols or +91', async () => {
+    const bad = ['987654321', '98765432100', '98765abcde', ' 9876543210', '9876543210 ', '98765 43210', '+919876543210', '+91 9876543210',
+      '919876543210', '98765-43210', '(987)654321', '９８７６５４３２１０'];
+    for (const mobile of bad) expectFieldError(await post('/api/contact', F2({ mobile })), 'mobile', 'Mobile must be exactly 10 digits');
+    expectFieldError(await post('/api/contact', F2({ mobile: 9876543210 })), 'mobile', 'Must be a string');
+    for (const mobile of ['', null]) expectFieldError(await post('/api/contact', F2({ mobile })), 'mobile', 'Mobile is required');
     // No starting-digit rule (D4).
     expect((await post('/api/contact', F2({ mobile: '0123456789' }))).status).toBe(201);
   });
 
-  test('email optional; when present, no stricter than browser type=email (AS2)', async () => {
+  test('mobile: one digit repeated ten times is rejected', async () => {
+    for (const d of '0123456789') {
+      expectFieldError(await post('/api/contact', F2({ mobile: d.repeat(10) })), 'mobile', 'Enter a valid mobile number');
+    }
+    for (const mobile of ['9999999998', '9000000000', '1111111112']) expect((await post('/api/contact', F2({ mobile }))).status).toBe(201);
+  });
+
+  test('email: required, browser type=email format (AS2), trimmed and stored lower-case', async () => {
+    for (const email of ['', '   ', null]) expectFieldError(await post('/api/contact', F2({ email })), 'email', 'Email is required');
+    expectFieldError(await post('/api/contact', without(F2(), 'email')), 'email', 'Email is required');
+    for (const email of ['bad@', '@example.com', 'a b@example.com', 'a@b..c', 'plainaddress', 'a@-b.com']) {
+      expectFieldError(await post('/api/contact', F2({ email })), 'email', 'Enter a valid email address');
+    }
     for (const email of ['a@b', 'user@localhost', 'first.last+tag@sub.example.co.in']) {
       expect((await post('/api/contact', F2({ email }))).status).toBe(201);
     }
-    for (const email of ['bad@', '@example.com', 'a b@example.com', 'a@b..c', 'plainaddress']) {
-      const res = await post('/api/contact', F2({ email }));
-      expect(res.status).toBe(400);
-      expect(errorsFor(res)).toEqual(['email']);
-    }
-    const res = await post('/api/contact', F2({ email: '' }));
+    const res = await post('/api/contact', F2({ email: '  Ravi.K@Example.CO.IN ' }));
     expect(res.status).toBe(201);
-    expect((await stored(res.body.data.id)).email).toBeNull();
-    const absent = F2();
-    delete absent.email;
-    expect((await post('/api/contact', absent)).status).toBe(201);
+    expect((await stored(res.body.data.id)).email).toBe('ravi.k@example.co.in');
+  });
+
+  test('message: required and trimmed', async () => {
+    for (const message of ['', '  \n  ', null]) {
+      expectFieldError(await post('/api/contact', F2({ message })), 'message', 'Message is required');
+    }
+    expectFieldError(await post('/api/contact', without(F2(), 'message')), 'message', 'Message is required');
+  });
+
+  test('subject: optional; empty, null or absent is stored as NULL', async () => {
+    for (const body of [F2({ subject: '   ' }), F2({ subject: null }), without(F2(), 'subject')]) {
+      const res = await post('/api/contact', body);
+      expect(res.status).toBe(201);
+      expect((await stored(res.body.data.id)).subject).toBeNull();
+    }
   });
 
   test('interest: exact and case-sensitive after trimming; unknown → 400 (AS4, D4)', async () => {
@@ -213,11 +251,12 @@ describe('validation (BL1, BL2, D4, AS2, AS4)', () => {
       [{ message: ['x'] }, 'message'],
       [{ email: 5 }, 'email'],
       [{ interest: true }, 'interest'],
+      [{ mobile: ['9876543210'] }, 'mobile'],
     ];
     for (const [over, field] of cases) {
       const res = await post('/api/contact', F2(over));
       expect(res.status).toBe(400);
-      expect(errorsFor(res)).toEqual([field]);
+      expect(res.body.errors).toEqual([{ field, message: 'Must be a string' }]);
     }
   });
 
@@ -225,6 +264,10 @@ describe('validation (BL1, BL2, D4, AS2, AS4)', () => {
     const before = await count('enquiries');
     await post('/api/contact', F1({ interest: 'Gold' }));
     await post('/api/contact', F1({ mobile: '1' }));
+    await post('/api/contact', F1({ mobile: '7777777777' }));
+    await post('/api/contact', F1({ email: '' }));
+    await post('/api/contact', F1({ message: '' }));
+    await post('/api/contact', F1({ name: 'A' }));
     expect(await count('enquiries')).toBe(before);
   });
 });
@@ -254,10 +297,11 @@ describe('final AS1 limits (name 100, subject 150, message 2000; code points)', 
     expect((await post('/api/contact', F2({ name: '🙏'.repeat(101) }))).status).toBe(400);
   });
 
-  test('email over 254 → 400', async () => {
-    const res = await post('/api/contact', F2({ email: `${'a'.repeat(245)}@example.com` }));
+  test('email over 254 → 400; exactly 254 is accepted', async () => {
+    const res = await post('/api/contact', F2({ email: `${'a'.repeat(243)}@example.com` }));
     expect(res.status).toBe(400);
-    expect(errorsFor(res)).toEqual(['email']);
+    expect(res.body.errors).toEqual([{ field: 'email', message: 'Must be at most 254 characters' }]);
+    expect((await post('/api/contact', F2({ email: `${'a'.repeat(242)}@example.com` }))).status).toBe(201);
   });
 });
 
@@ -292,7 +336,7 @@ describe('request handling (§4.3, §4.8, §4.9)', () => {
   test('POST without a body → 400', async () => {
     const res = await h.request(fresh()).post('/api/contact');
     expect(res.status).toBe(400);
-    expect(errorsFor(res).sort()).toEqual(['mobile', 'name']);
+    expect(errorsFor(res)).toEqual(['name', 'mobile', 'email', 'message']);
   });
 
   test('enquiry and outbox row are one transaction: an outbox failure stores nothing and returns a generic 500', async () => {

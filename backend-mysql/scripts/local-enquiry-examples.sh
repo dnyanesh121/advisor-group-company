@@ -50,10 +50,10 @@ post 'Form 1 (Contactus.jsx), expect HTTP 201' '/api/contact' '{
 }'
 
 # Form 2: frontend/src/components/ContactUs/Getintouch.jsx (name, email, mobile, subject, message).
-# No interest field, so the enquiry is Unassigned. Empty optional fields mean "not supplied".
+# No interest field, so the enquiry is Unassigned. subject is optional (empty = not supplied).
 post 'Form 2 (Getintouch.jsx), expect HTTP 201' '/api/contact' '{
   "name": "Local Test Two",
-  "email": "",
+  "email": "local.test.two@example.com",
   "mobile": "9000000002",
   "subject": "Local test subject",
   "message": "Local development test enquiry from form 2."
