@@ -1,18 +1,22 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import '../css/Contact.css';
-import axios from "axios";
+import { submitEnquiry } from '../lib/enquiryApi';
 
 const INTERESTS = ['Insurance', 'Mutual Funds', 'Loans', 'Real Estate', 'Web and Digital'];
 
-const INITIAL = { name: '', mobile: '', email: '', interest: '', message: '' };
+const EMPTY = { name: '', mobile: '', email: '', interest: '', message: '' };
 
-// Same pattern as ContactUs/Getintouch.jsx: set VITE_API_URL (e.g. in frontend/.env.local)
-// to point the form at another API; without it, the live Render backend is used.
-const API_URL = import.meta.env.VITE_API_URL || 'https://advisor-group-company-1.onrender.com';
+// The API URL comes from VITE_API_URL (see src/lib/enquiryApi.js); there is no fallback backend.
+// defaultInterest: optional; must exactly match one of INTERESTS (the backend business names),
+// otherwise the dropdown starts empty. The visitor can still change it.
+export default function ContactUs({ defaultInterest = '' }) {
+  const initialInterest = INTERESTS.includes(defaultInterest) ? defaultInterest : '';
+  const initial = { ...EMPTY, interest: initialInterest };
 
-export default function ContactUs({ onSubmit }) {
-  const [form, setForm] = useState(INITIAL);
+  const [form, setForm] = useState(initial);
   const [sending, setSending] = useState(false);
+  const [status, setStatus] = useState({ type: 'idle', text: '' }); // idle | success | error
+  const inFlight = useRef(false);
 
 const handleChange = (e) =>
   setForm((f) => ({
@@ -22,26 +26,26 @@ const handleChange = (e) =>
 
 const handleSubmit = async (e) => {
   e.preventDefault();
+  if (inFlight.current) return; // no duplicate requests while one is in progress
+  inFlight.current = true;
 
   setSending(true);
+  setStatus({ type: 'idle', text: '' });
 
   try {
-    const response = await axios.post(
-      `${API_URL}/api/contact`,
-      form
-    );
+    const result = await submitEnquiry({ ...form, name: form.name.trim() });
 
-    console.log(response.data);
-
-    alert("Enquiry Submitted Successfully");
-
-    setForm(INITIAL);
-
-  } catch (error) {
-    console.error(error);
-
-    alert("Error Submitting Form");
+    if (result.ok) {
+      setStatus({
+        type: 'success',
+        text: 'Thank you, we’ve received your enquiry. Our team will contact you shortly.',
+      });
+      setForm(initial);
+    } else {
+      setStatus({ type: 'error', text: result.message });
+    }
   } finally {
+    inFlight.current = false;
     setSending(false);
   }
 };
@@ -127,6 +131,10 @@ const handleSubmit = async (e) => {
         <button type="submit" className="contact__btn" disabled={sending}>
           {sending ? 'Sending…' : 'Submit Enquiry'}
         </button>
+
+        <p className={`contact__status contact__status--${status.type}`} role="status" aria-live="polite">
+          {status.text}
+        </p>
       </form>
     </section>
   );

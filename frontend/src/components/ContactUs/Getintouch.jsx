@@ -1,5 +1,5 @@
-import { useId, useState } from 'react';
-import axios from 'axios';
+import { useId, useRef, useState } from 'react';
+import { submitEnquiry } from '../../lib/enquiryApi';
 import '../../css/ContactUs/Getintouch.css';
 import emailIcon from '../../assets/ContactUs/email.png';
 import phoneIcon from '../../assets/ContactUs/phone.png';
@@ -13,9 +13,20 @@ const INFO_ITEMS = [
 
 const INITIAL = { name: '', email: '', mobile: '', subject: '', message: '' };
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://advisor-group-company-1.onrender.com';
+const GENERIC_ERROR = 'Something went wrong. Please try again.';
 
-const saveContact = (values) => axios.post(`${API_URL}/api/contact`, values);
+// Default onSubmit: sends the enquiry through the shared API client (VITE_API_URL, no fallback
+// backend). It throws on failure, as custom onSubmit handlers may; `userMessage` carries a
+// message that is safe to show to the visitor.
+const saveContact = async (values) => {
+  const result = await submitEnquiry(values);
+  if (!result.ok) {
+    const err = new Error(result.message);
+    err.userMessage = result.message;
+    throw err;
+  }
+  return result;
+};
 
 /**
  * Reusable contact section (left info panel + right form).
@@ -24,7 +35,7 @@ const saveContact = (values) => axios.post(`${API_URL}/api/contact`, values);
  *  panelTitle, panelText, infoItems [{text, href?}] : left blue panel
  *  formTitle, formHint                            : form ka heading + chhota text
  *  buttonText                                     : default "Send Message"
- *  onSubmit(values) => Promise|void               : default: backend /api/contact pe save karta hai
+ *  onSubmit(values) => Promise|void               : default: backend /api/contact pe save karta hai (src/lib/enquiryApi.js); throw = error
  *  id                                             : section id
  */
 export default function GetInTouch({
@@ -44,20 +55,28 @@ export default function GetInTouch({
   const [form, setForm] = useState(INITIAL);
   const [status, setStatus] = useState('idle'); // idle | sending | success | error
   const [sentName, setSentName] = useState('');
+  const [errorText, setErrorText] = useState(GENERIC_ERROR);
+  const inFlight = useRef(false);
 
   const handleChange = (e) =>
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (inFlight.current) return; // no duplicate requests while one is in progress
+    inFlight.current = true;
     setStatus('sending');
     try {
-      await onSubmit(form);
-      setSentName(form.name.trim());
+      const name = form.name.trim();
+      await onSubmit({ ...form, name });
+      setSentName(name);
       setForm(INITIAL);
       setStatus('success');
-    } catch {
+    } catch (err) {
+      setErrorText(err && typeof err.userMessage === 'string' ? err.userMessage : GENERIC_ERROR);
       setStatus('error');
+    } finally {
+      inFlight.current = false;
     }
   };
 
@@ -149,8 +168,8 @@ export default function GetInTouch({
 
             <p className={`gt__status gt__status--${status}`} role="status" aria-live="polite">
               {status === 'success' &&
-                `Thank you${sentName ? `, ${sentName}` : ''} for filling the form! We’ve received your message and sent a confirmation SMS to your mobile. Our team will get back to you shortly.`}
-              {status === 'error' && 'Something went wrong. Please try again.'}
+                `Thank you${sentName ? `, ${sentName}` : ''}! We’ve received your enquiry. Our team will contact you shortly.`}
+              {status === 'error' && errorText}
             </p>
           </div>
         </form>

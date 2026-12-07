@@ -16,7 +16,7 @@ export default function Loans() {
             <LoanProducts />
             <EMICalculator />
             <FAQ faqs={loansFaqs} disclaimer={DISCLAIMER_LOANS} />
-            <ContactUs />
+            <ContactUs defaultInterest="Loans" />
             <Footer />
         </div>
         </>

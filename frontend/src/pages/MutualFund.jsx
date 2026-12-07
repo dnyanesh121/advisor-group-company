@@ -18,7 +18,7 @@ export default function MutualFund() {
       <MutualFunds />
       <ReturnsCalculator />
       <FAQ faqs={mutualFundFaqs} disclaimer={DISCLAIMER_MF} />
-      <ContactUs />
+      <ContactUs defaultInterest="Mutual Funds" />
       <Footer />
     </>
   );

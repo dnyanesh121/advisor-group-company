@@ -135,3 +135,16 @@
     gap: 18px;
   }
 }
+
+/* Inline enquiry status (same colours as .gt__status); takes no space while empty */
+.contact__status {
+  margin: 0;
+  font-size: 14px;
+}
+
+.contact__status:not(:empty) {
+  margin-top: 12px;
+}
+
+.contact__status--success { color: #1a7f3c; }
+.contact__status--error   { color: var(--brand-red, #d93a25); }

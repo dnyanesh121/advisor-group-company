@@ -21,7 +21,7 @@ export default function Insurance() {
       </main>
       <OurPartners />
       <FAQ faqs={insuranceFaqs} disclaimer={DISCLAIMER_INSURANCE} />
-      <ContactUs />
+      <ContactUs defaultInterest="Insurance" />
       <Footer />
     </>
   );
