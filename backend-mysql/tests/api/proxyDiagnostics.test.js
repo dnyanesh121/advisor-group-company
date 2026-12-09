@@ -7,7 +7,7 @@ const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { createLogger } = require('../../src/lib/logger');
 const { loadEnv } = require('../../src/config/env');
-const { proxyDiagnostics, mountProxyDiagnostics, classify, LOGIN_PATH } = require('../../src/middlewares/proxyDiagnostics');
+const { proxyDiagnostics, mountProxyDiagnostics, classify, LOGIN_PATH, MAX_XFF_CLASSES } = require('../../src/middlewares/proxyDiagnostics');
 
 // Example addresses. VISITOR stands for a real client, EDGE for a platform-internal hop,
 // FORGED_* are what a client might put in X-Forwarded-For itself.
@@ -146,6 +146,7 @@ describe('enabled: normal and forged X-Forwarded-For chains (supertest socket = 
       trustProxy,
       xffCount: classes.length,
       xffClasses: classes,
+      xffTruncated: false,
       socketClass: 'loopback',
       reqIpSource: source,
       reqIpClass: ipClass,
@@ -184,6 +185,45 @@ describe('enabled: normal and forged X-Forwarded-For chains (supertest socket = 
     expect(ok.amznTraceId).toBe('Root=1-67891233-abcdef012345678912345678');
     expect(bad.rndrId).toBeUndefined();
     expect(bad.amznTraceId).toBeUndefined();
+    expectNoRawAddresses(c.raw);
+  });
+
+  test('X-Amzn-Trace-Id with an IP-like (dotted) value is dropped (review fix 1)', async () => {
+    const c = capture();
+    const app = appWith({ trustProxy: 1, logger: c.logger });
+    for (const v of [`Root=${VISITOR}`, `Root=1-67891233-abcdef012345678912345678;Self=${EDGE}`, VISITOR, 'Root=1.2']) {
+      await login(app, EDGE, { 'X-Amzn-Trace-Id': v });
+    }
+    for (const d of c.diag()) expect(d.amznTraceId).toBeUndefined();
+    expectNoRawAddresses(c.raw);
+    expect(c.raw.join('')).not.toMatch(/\d+\.\d+\.\d+\.\d+/);
+  });
+
+  test('X-Forwarded-For: normal header is not truncated (review fix 2)', async () => {
+    const c = capture();
+    const xff = [FORGED_1, ...Array(MAX_XFF_CLASSES - 2).fill(VISITOR), EDGE].join(', '); // exactly 20 entries
+    await login(appWith({ trustProxy: 1, logger: c.logger }), xff);
+    const [d] = c.diag();
+    expect(d.xffCount).toBe(MAX_XFF_CLASSES);
+    expect(d.xffClasses).toHaveLength(MAX_XFF_CLASSES);
+    expect(d.xffClasses[0]).toBe('doc');
+    expect(d.xffTruncated).toBe(false);
+  });
+
+  test('X-Forwarded-For: oversized header keeps the exact count, logs only the last 20 classes (review fix 2)', async () => {
+    const c = capture();
+    const total = 8000;
+    const xff = [...Array(total - 2).fill('a'), VISITOR, EDGE].join(',');
+    const res = await login(appWith({ trustProxy: 2, logger: c.logger }), xff);
+    expect(res.status).toBe(401);
+    const [d] = c.diag();
+    expect(d.xffCount).toBe(total);
+    expect(d.xffTruncated).toBe(true);
+    expect(d.xffClasses).toHaveLength(MAX_XFF_CLASSES);
+    expect(d.xffClasses.slice(-2)).toEqual(['public', 'private']);
+    expect(d.reqIpSource).toBe('xff-2');
+    const line = c.raw.find((l) => l.includes('"proxy diagnostics"'));
+    expect(line.length).toBeLessThan(2000);
     expectNoRawAddresses(c.raw);
   });
 

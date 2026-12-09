@@ -22,6 +22,9 @@ const net = require('node:net');
 
 const LOGIN_PATH = '/api/v1/admin/auth/login';
 const MAX_EVENTS = 200;
+// Only the classes of the last (right-most, platform-side) entries are logged, so an oversized
+// client header cannot produce an oversized log line. xffCount stays exact.
+const MAX_XFF_CLASSES = 20;
 
 function blockList(ranges) {
   const list = new net.BlockList();
@@ -91,7 +94,8 @@ function requestIds(req) {
   const amzn = req.get('x-amzn-trace-id');
   return {
     rndrId: rndr && /^[A-Za-z0-9-]{1,64}$/.test(rndr) ? rndr : undefined,
-    amznTraceId: amzn && /^[A-Za-z0-9=;.-]{1,256}$/.test(amzn) ? amzn : undefined,
+    // AWS trace ids never contain dots, so a dotted (IP-like) value is dropped.
+    amznTraceId: amzn && /^[A-Za-z0-9=;-]{1,256}$/.test(amzn) ? amzn : undefined,
   };
 }
 
@@ -103,7 +107,8 @@ function describe(req) {
   return {
     trustProxy: req.app.get('trust proxy'),
     xffCount: entries.length,
-    xffClasses: entries.map(classify),
+    xffClasses: entries.slice(-MAX_XFF_CLASSES).map(classify),
+    xffTruncated: entries.length > MAX_XFF_CLASSES,
     socketClass: classify(req.socket && req.socket.remoteAddress),
     reqIpClass: classify(req.ip),
     reqIpSource: reqIpSource(req, entries),
@@ -137,4 +142,4 @@ function mountProxyDiagnostics(app, { env, logger }) {
   return true;
 }
 
-module.exports = { proxyDiagnostics, mountProxyDiagnostics, classify, normalize, describe, LOGIN_PATH, MAX_EVENTS };
+module.exports = { proxyDiagnostics, mountProxyDiagnostics, classify, normalize, describe, LOGIN_PATH, MAX_EVENTS, MAX_XFF_CLASSES };
