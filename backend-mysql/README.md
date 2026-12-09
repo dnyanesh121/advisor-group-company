@@ -1,14 +1,16 @@
 # backend-mysql
 
-Node.js 22 + Express 5 + MySQL 8 backend for First Advisor Group. It replaces the
-MongoDB backend in `../backend`, which stays untouched for the approved rollback window
-only. Design: *MySQL Migration Design V3.3* (plus the PC1/PC2 rejections and the
-fresh-start decision recorded later).
+Node.js 22 + Express 5 + MySQL 8 backend for First Advisor Group, and the project's only
+backend. It replaced the legacy MongoDB backend, which has been **permanently retired**:
+its code (`../backend`) was removed from the repository, and its Render service and
+MongoDB Atlas cluster were deleted. Rollback to it is **not possible**.
+Design: *MySQL Migration Design V3.3* (plus the PC1/PC2 rejections and the fresh-start
+decision recorded later).
 
 **Fresh start (approved):** MySQL starts with zero enquiries. No historical MongoDB
 enquiries are imported, so there is no data-migration tooling (AS13, E13 and E8 are
-obsolete). MongoDB data is not deleted by this project; its handling follows the
-retention decision (P1).
+obsolete). The legacy MongoDB data no longer exists: the Atlas cluster was deleted when
+the old backend was retired (P1 closed).
 
 ## Status
 
@@ -80,12 +82,14 @@ temporary-password change), downloads with optional date, business and status fi
 and signs out. Step-by-step guide for non-technical staff:
 **[docs/STAFF_CSV_EXPORT.md](docs/STAFF_CSV_EXPORT.md)**.
 
-## Rollback hand-off (D7)
+## Rollback hand-off (D7) — no longer applicable
 
-If a rollback to the old backend is ever needed, enquiries received in MySQL after cutover
-are handed off with the audited, permission-protected admin export: as a super_admin,
-`GET /api/v1/admin/enquiries/export?from=<cutover time, ISO 8601>` (see *CSV export*).
-The file contains PII: handle it as design §10.3 requires.
+Historical: D7 planned to hand MySQL enquiries back to the MongoDB backend if the cutover
+were rolled back. That backend, its Render service and its database have been deleted, so
+**there is no rollback target**. Problems are fixed forward in this backend (see
+[docs/DEPLOYMENT_AWS.md](docs/DEPLOYMENT_AWS.md) §8). The admin export
+(`GET /api/v1/admin/enquiries/export`, see *CSV export*) remains the way to take enquiries
+out of MySQL; the file contains PII: handle it as design §10.3 requires.
 
 ## Local setup
 

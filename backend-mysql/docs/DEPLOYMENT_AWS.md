@@ -463,7 +463,8 @@ Nothing here is configured yet. All settings are **Proposed** and the targets ar
 
 Backups and snapshots contain customer data (names, mobile numbers, emails, messages).
 Who may restore or share them, and how long they are kept, follows the data-retention
-decisions (design §4.12 / §10.3; **P1** for the legacy MongoDB data).
+decisions (design §4.12 / §10.3). The legacy MongoDB data no longer exists (**P1**
+closed: the Atlas cluster was deleted).
 
 ### 6.2 Restore (Proposed procedure)
 
@@ -596,19 +597,23 @@ sudo systemd-run --uid=fa-api --gid=fa-api --pty --wait --collect \
 
 Test enquiries create real records: mark and handle them as agreed for the go-live test.
 
-### 7.7 Cutover from the legacy backend (Proposed outline)
+### 7.7 Cutover from the legacy backend (Completed; kept as a release outline)
 
-1. Decisions **E4**, **P3** and (if SMS is wanted) **E7/E10** made; the API verified (7.6).
+The cutover from the legacy MongoDB backend is done and that backend is permanently
+retired (code removed, Render service and Atlas cluster deleted). The steps below remain
+valid for pointing the frontend at a new API URL, for example when moving to AWS.
+
+1. Decisions **E4** and (if SMS is wanted) **E7/E10** made; the API verified (7.6).
 2. Build the frontend with `VITE_API_URL=https://<api-domain>` (no trailing slash).
    Both forms (`frontend/src/components/Contactus.jsx`,
    `frontend/src/components/ContactUs/Getintouch.jsx`) read it through the shared client
    `frontend/src/lib/enquiryApi.js`. There is **no fallback**: if the variable is missing
    or invalid, every enquiry submission fails with a configuration error, and visitors are
    asked to call the helpline. Check the built bundle for the new URL before publishing.
-3. Publish the frontend. Record the **cutover time** (needed for the D7 hand-off).
+3. Publish the frontend. Record the time it went live (useful when reading logs).
 4. Watch `enquiry received` logs and the admin list.
-5. The legacy backend and its MongoDB data stay untouched for the rollback window
-   (**P3**); what happens to them afterwards is **P1**.
+5. Historical: the legacy backend and its MongoDB data were kept for a rollback window
+   (**P3**) and then deleted (**P1**). Neither exists any more.
 
 ### 7.8 Moving the database from TiDB Cloud to RDS (Decision needed, AWS-15)
 
@@ -660,12 +665,13 @@ Then run 7.6.
 | A migration succeeded but the release is bad and the old code is incompatible | Fix forward, or restore the snapshot (6.2), which loses changes made since; export them first (6.2 step 3). |
 | The guarded `npm run migrate:rollback -- --confirm-production-rollback=<DB_NAME>` | Last resort, for a non-initial batch only, after a fresh snapshot, decided by the owner of the data. It refuses any batch containing the initial schema. |
 
-### 8.3 Rolling back to the legacy backend (Verified hand-off, D7)
+### 8.3 Rolling back to the legacy backend (Unavailable)
 
-Within the rollback window (**P3**): rebuild the frontend with `VITE_API_URL` set to the
-legacy Render URL (or redeploy the previous build); the frontend has no automatic
-fallback to it. Then hand enquiries received since cutover to the legacy system with the
-admin export `?from=<cutover time>` (README "Rollback hand-off").
+**Not possible.** The legacy MongoDB backend has been permanently retired: its code was
+removed from the repository and its Render service and MongoDB Atlas cluster were
+deleted, so there is no service or database to roll back to. Do not rebuild the frontend
+with the old Render URL or redeploy a pre-cutover build: enquiries would fail. Fix forward
+in this backend (8.1, 8.2). The rollback window (**P3**) and the D7 hand-off are closed.
 
 ### 8.4 Incident response (Proposed)
 
@@ -758,8 +764,9 @@ Tick every item before the first production deployment.
 
 **Decisions and security**
 
-- [ ] **S1** done: the MongoDB credential exposed in Git history is rotated and the old
-      user revoked (independent of AWS; do first).
+- [ ] **S1** done: the MongoDB credential exposed in Git history can no longer be used.
+      The Atlas cluster is deleted; confirm the old database user (an Atlas project-level
+      object) is deleted as well (independent of AWS).
 - [ ] Every decision in section 11 marked "before go-live" is made and written down.
 
 **Code**
@@ -802,22 +809,22 @@ Tick every item before the first production deployment.
 
 - [ ] Verification table (7.6) all green.
 - [ ] Frontend built with `VITE_API_URL`; built bundle checked.
-- [ ] Rollback path (8.1, 8.3) and the cutover time recording understood by whoever
-      deploys.
+- [ ] Rollback path (8.1) understood by whoever deploys; rollback to the legacy backend
+      (8.3) is not available.
 
 ---
 
 ## 11. Decision register
 
-Nothing in this table is decided. "Before go-live" items block the first production
-deployment.
+Nothing in this table is decided unless it is marked **Closed**. "Before go-live" items
+block the first production deployment.
 
 | ID | Decision | Affects | Needed |
 |---|---|---|---|
-| **S1** | Rotate the MongoDB Atlas credential exposed in Git history; revoke the old user | security | before go-live (do first) |
+| **S1** | Make the MongoDB Atlas credential exposed in Git history unusable. Cluster0 is deleted; confirm the old database user is deleted from the Atlas project | security | before go-live (do first) |
 | **P5** | Whether to rewrite Git history to remove that file | security | later |
-| **P1** | Retention and eventual deletion of the legacy MongoDB data | 7.7, 6.1 | before go-live |
-| **P3** | Length of the rollback window to the legacy backend | 7.7, 8.3 | before go-live |
+| **P1** | Retention and eventual deletion of the legacy MongoDB data. **Closed:** the Atlas cluster and its data were deleted | 7.7, 6.1 | done |
+| **P3** | Length of the rollback window to the legacy backend. **Closed:** the legacy backend and Render service were deleted; no rollback | 7.7, 8.3 | done |
 | **E3** | Proxy chain → `TRUST_PROXY` value (same as AWS-4) | 3.3, 4 | before go-live |
 | **E4** | Production website origins (`CORS_PUBLIC_ORIGINS`) | 3.3 | before go-live (the API will not start without them) |
 | **E7 / E10** | Production Fast2SMS key and the test mobile number; or go live without SMS (rows recorded as skipped) | 3.3, 7.6 | before go-live |

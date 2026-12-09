@@ -1,8 +1,9 @@
 'use strict';
 
 /**
- * Fast2SMS client. Reproduces the legacy request exactly (backend/sms.js): same URL,
- * `authorization` header, and JSON body { route:'q', message, language:'english', flash:0, numbers }.
+ * Fast2SMS client. Reproduces the request of the retired MongoDB backend exactly (its
+ * sms.js, now removed from the repository): same URL, `authorization` header, and JSON
+ * body { route:'q', message, language:'english', flash:0, numbers }.
  * Success is the provider's `return: true`, as in the legacy code.
  *
  * The network call goes through an injectable `transport` (fetch-compatible). Tests always
