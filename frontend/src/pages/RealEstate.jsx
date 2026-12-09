@@ -24,7 +24,7 @@ export default function RealEstate() {
         />
         <Offerings />
         <FAQ faqs={realestateFaqs} disclaimer={DISCLAIMER_RealEstate} />
-        <ContactUs />
+        <ContactUs defaultInterest="Real Estate" />
         <Footer />
         </div>
         </>

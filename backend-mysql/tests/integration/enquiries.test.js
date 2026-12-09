@@ -1,0 +1,316 @@
+'use strict';
+
+const h = require('./helpers');
+
+let knex;
+let pool;
+let app;
+const u = {}; // users
+const s = {}; // sessions
+const e = {}; // enquiry public ids
+
+beforeAll(async () => {
+  ({ knex, pool } = await h.setupDb());
+  app = h.makeApp(pool);
+  u.super = await h.createUser(pool, { email: 'super@test.local', name: 'Super One', role: 'super_admin' });
+  u.super2 = await h.createUser(pool, { email: 'super2@test.local', name: 'Super Two', role: 'super_admin' });
+  u.loans = await h.createUser(pool, { email: 'loans@test.local', name: 'Loans Admin', role: 'admin', businesses: ['loans'] });
+  u.loans2 = await h.createUser(pool, { email: 'loans2@test.local', name: 'Loans Admin Two', role: 'admin', businesses: ['loans'] });
+  u.ins = await h.createUser(pool, { email: 'ins@test.local', name: 'Insurance Admin', role: 'admin', businesses: ['insurance'] });
+  u.viewer = await h.createUser(pool, { email: 'viewer@test.local', name: 'Loans Viewer', role: 'viewer', businesses: ['loans'] });
+  u.none = await h.createUser(pool, { email: 'none@test.local', name: 'No Grants', role: 'admin' });
+  u.inactive = await h.createUser(pool, { email: 'gone@test.local', name: 'Gone Admin', role: 'admin', businesses: ['loans'] });
+  await pool.query('UPDATE admin_users SET is_active = FALSE WHERE public_id = ?', [u.inactive.id]);
+  for (const k of ['super', 'loans', 'ins', 'viewer', 'none']) s[k] = await h.login(pool, `${k}@test.local`);
+
+  e.loans = await h.insertEnquiry(pool, { business: 'loans', name: 'Loan Seeker', mobile: '9000000001', subject: 'Home loan' });
+  e.loans2 = await h.insertEnquiry(pool, { business: 'loans', name: 'Second Loan', mobile: '9000000002' });
+  e.ins = await h.insertEnquiry(pool, { business: 'insurance', name: 'Policy Buyer', mobile: '9000000003', message: 'Need cover 50%_off' });
+  e.unassigned = await h.insertEnquiry(pool, { name: 'General Visitor', mobile: '9000000004' });
+  e.deleted = await h.insertEnquiry(pool, { business: 'loans', deleted: true, name: 'Deleted Row', mobile: '9000000005' });
+});
+
+afterAll(async () => {
+  await pool.end();
+  await knex.destroy();
+});
+
+const ids = (res) => res.body.data.map((x) => x.id).sort();
+
+describe('scoped listing (C3, C8, §4.6.3)', () => {
+  test('super_admin sees every company plus Unassigned, never soft-deleted', async () => {
+    const res = await h.as(app, s.super).get('/enquiries');
+    expect(res.status).toBe(200);
+    expect(ids(res)).toEqual([e.loans, e.loans2, e.ins, e.unassigned].sort());
+    expect(res.body.meta).toEqual({ page: 1, limit: 20, total: 4 });
+    const un = await h.as(app, s.super).get('/enquiries?business=unassigned');
+    expect(ids(un)).toEqual([e.unassigned]);
+    expect(un.body.data[0].business).toBeNull();
+  });
+
+  test('company admin sees only granted companies; Unassigned and other companies excluded everywhere', async () => {
+    const res = await h.as(app, s.loans).get('/enquiries');
+    expect(ids(res)).toEqual([e.loans, e.loans2].sort());
+    expect(res.body.meta.total).toBe(2);
+    expect((await h.as(app, s.loans).get('/enquiries?business=unassigned')).body.data).toEqual([]);
+    const other = await h.as(app, s.loans).get('/enquiries?business=insurance');
+    expect(other.body).toMatchObject({ data: [], meta: { total: 0 } });
+    // Search never bypasses scope.
+    expect((await h.as(app, s.loans).get('/enquiries?q=Policy')).body.data).toEqual([]);
+    expect((await h.as(app, s.loans).get('/enquiries?q=General')).body.data).toEqual([]);
+    expect(ids(await h.as(app, s.loans).get('/enquiries?q=Home'))).toEqual([e.loans]);
+  });
+
+  test('viewer reads granted company; admin without grants sees nothing', async () => {
+    expect(ids(await h.as(app, s.viewer).get('/enquiries'))).toEqual([e.loans, e.loans2].sort());
+    expect((await h.as(app, s.none).get('/enquiries')).body).toMatchObject({ data: [], meta: { total: 0 } });
+  });
+
+  test('filters, search wildcards, sorting and pagination', async () => {
+    const q = await h.as(app, s.super).get('/enquiries?q=' + encodeURIComponent('50%_off'));
+    expect(ids(q)).toEqual([e.ins]);
+    // Wildcards are literal: '%' and '_' match only text containing them (unescaped they would match all 4).
+    expect(ids(await h.as(app, s.super).get('/enquiries?q=' + encodeURIComponent('%')))).toEqual([e.ins]);
+    expect(ids(await h.as(app, s.super).get('/enquiries?q=_'))).toEqual([e.ins]);
+    expect((await h.as(app, s.super).get('/enquiries?status=new')).body.meta.total).toBe(4);
+    expect((await h.as(app, s.super).get('/enquiries?status=closed')).body.meta.total).toBe(0);
+    const page = await h.as(app, s.super).get('/enquiries?limit=1&page=2&sort=createdAt:asc');
+    expect(page.body.data).toHaveLength(1);
+    expect(page.body.meta).toEqual({ page: 2, limit: 1, total: 4 });
+    const range = await h.as(app, s.super).get('/enquiries?from=2000-01-01&to=2999-12-31T00:00:00Z');
+    expect(range.body.meta.total).toBe(4);
+    expect((await h.as(app, s.super).get('/enquiries?assignedTo=' + u.loans.id)).body.data).toEqual([]);
+  });
+
+  test('invalid query parameters → 400', async () => {
+    for (const qs of ['limit=101', 'page=0', 'status=open', 'sort=name', 'business=Bad Slug', 'q=' + 'x'.repeat(101), 'extra=1', 'assignedTo=nope']) {
+      const res = await h.as(app, s.super).get(`/enquiries?${qs}`);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe('Validation failed');
+    }
+  });
+});
+
+describe('single record scope (404 + scope.denied)', () => {
+  test('detail: in scope 200; other company, Unassigned and soft-deleted → 404', async () => {
+    const ok = await h.as(app, s.loans).get(`/enquiries/${e.loans}`);
+    expect(ok.status).toBe(200);
+    expect(ok.body.data).toMatchObject({ id: e.loans, name: 'Loan Seeker', mobile: '9000000001', status: 'new', business: { slug: 'loans', name: 'Loans' }, assignedTo: null });
+    for (const id of [e.ins, e.unassigned, e.deleted]) {
+      expect((await h.as(app, s.loans).get(`/enquiries/${id}`)).status).toBe(404);
+    }
+    const denied = await h.auditRows(pool, 'scope.denied', e.ins);
+    expect(denied).toHaveLength(1);
+    expect(denied[0].changes).toEqual({ operation: 'read' });
+    expect(JSON.stringify(denied)).not.toContain('Policy Buyer');
+    expect((await h.as(app, s.super).get(`/enquiries/${e.unassigned}`)).status).toBe(200);
+    expect((await h.as(app, s.super).get(`/enquiries/${e.deleted}`)).status).toBe(404);
+    expect((await h.as(app, s.super).get('/enquiries/not-a-uuid')).status).toBe(400);
+  });
+});
+
+describe('status changes (AS5)', () => {
+  test('all four statuses can be set by enquiries.update; every change audited', async () => {
+    for (const code of ['in_progress', 'closed', 'spam', 'new']) {
+      const res = await h.as(app, s.loans).patch(`/enquiries/${e.loans2}`).send({ statusCode: code });
+      expect(res.status).toBe(200);
+      expect(res.body.data.status).toBe(code);
+    }
+    const audit = await h.auditRows(pool, 'enquiry.status_changed', e.loans2);
+    expect(audit.map((a) => a.changes)).toEqual([
+      { from: 'new', to: 'in_progress' },
+      { from: 'in_progress', to: 'closed' },
+      { from: 'closed', to: 'spam' },
+      { from: 'spam', to: 'new' },
+    ]);
+    const [[actor]] = await pool.query('SELECT id FROM admin_users WHERE public_id = ?', [u.loans.id]);
+    expect(audit.every((a) => a.admin_id === actor.id)).toBe(true);
+  });
+
+  test('setting the same status is a no-op (no audit row)', async () => {
+    const before = (await h.auditRows(pool, 'enquiry.status_changed', e.loans2)).length;
+    expect((await h.as(app, s.loans).patch(`/enquiries/${e.loans2}`).send({ statusCode: 'new' })).status).toBe(200);
+    expect((await h.auditRows(pool, 'enquiry.status_changed', e.loans2)).length).toBe(before);
+  });
+
+  test('viewer → 403; out of scope → 404; invalid status or empty/extra body → 400', async () => {
+    expect((await h.as(app, s.viewer).patch(`/enquiries/${e.loans}`).send({ statusCode: 'closed' })).status).toBe(403);
+    expect((await h.as(app, s.loans).patch(`/enquiries/${e.ins}`).send({ statusCode: 'closed' })).status).toBe(404);
+    expect((await h.as(app, s.loans).patch(`/enquiries/${e.unassigned}`).send({ statusCode: 'closed' })).status).toBe(404);
+    expect((await h.as(app, s.loans).patch(`/enquiries/${e.loans}`).send({ statusCode: 'CLOSED' })).status).toBe(400);
+    expect((await h.as(app, s.loans).patch(`/enquiries/${e.loans}`).send({})).status).toBe(400);
+    expect((await h.as(app, s.loans).patch(`/enquiries/${e.loans}`).send({ fullName: 'x' })).status).toBe(400);
+    const [[row]] = await pool.query("SELECT s.code FROM enquiries e JOIN enquiry_statuses s ON s.id = e.status_id WHERE e.public_id = ?", [e.ins]);
+    expect(row.code).toBe('new');
+    const denied = await h.auditRows(pool, 'scope.denied', e.ins);
+    expect(denied.map((d) => d.changes.operation)).toContain('update');
+  });
+});
+
+describe('assignment (AS11)', () => {
+  test('eligible same-company admin or super_admin can be assigned; audited', async () => {
+    const res = await h.as(app, s.loans).patch(`/enquiries/${e.loans}`).send({ assignedAdminId: u.loans2.id });
+    expect(res.status).toBe(200);
+    expect(res.body.data.assignedTo).toEqual({ id: u.loans2.id, name: 'Loans Admin Two' });
+    expect((await h.as(app, s.loans).patch(`/enquiries/${e.loans}`).send({ assignedAdminId: u.super.id })).status).toBe(200);
+    const audit = await h.auditRows(pool, 'enquiry.assigned', e.loans);
+    expect(audit.map((a) => a.changes)).toEqual([
+      { from: null, to: u.loans2.id },
+      { from: u.loans2.id, to: u.super.id },
+    ]);
+  });
+
+  test('assignee without company access, viewer or inactive user → 409', async () => {
+    for (const who of [u.ins, u.viewer, u.inactive, u.none]) {
+      const res = await h.as(app, s.loans).patch(`/enquiries/${e.loans}`).send({ assignedAdminId: who.id });
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('ASSIGNEE_SCOPE_CONFLICT');
+    }
+  });
+
+  test('unknown or malformed assignee id → 400', async () => {
+    const unknown = await h.as(app, s.loans).patch(`/enquiries/${e.loans}`).send({ assignedAdminId: '3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e' });
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.errors).toEqual([{ field: 'assignedAdminId', message: 'Unknown user' }]);
+    expect((await h.as(app, s.loans).patch(`/enquiries/${e.loans}`).send({ assignedAdminId: 'abc' })).status).toBe(400);
+  });
+
+  test('un-assigning (null) is allowed in scope', async () => {
+    const res = await h.as(app, s.loans).patch(`/enquiries/${e.loans}`).send({ assignedAdminId: null });
+    expect(res.status).toBe(200);
+    expect(res.body.data.assignedTo).toBeNull();
+  });
+
+  test('Unassigned enquiries: only super_admin may assign, and only to a super_admin (C8)', async () => {
+    expect((await h.as(app, s.loans).patch(`/enquiries/${e.unassigned}`).send({ assignedAdminId: u.loans.id })).status).toBe(404);
+    const toAdmin = await h.as(app, s.super).patch(`/enquiries/${e.unassigned}`).send({ assignedAdminId: u.loans.id });
+    expect(toAdmin.status).toBe(409);
+    const toSuper = await h.as(app, s.super).patch(`/enquiries/${e.unassigned}`).send({ assignedAdminId: u.super2.id });
+    expect(toSuper.status).toBe(200);
+  });
+
+  test('viewer cannot assign (403)', async () => {
+    expect((await h.as(app, s.viewer).patch(`/enquiries/${e.loans}`).send({ assignedAdminId: u.loans.id })).status).toBe(403);
+  });
+});
+
+describe('classification (C8, conflicting reassignment → 409)', () => {
+  test('only enquiries.classify (super_admin) may change the business', async () => {
+    expect((await h.as(app, s.loans).patch(`/enquiries/${e.loans}`).send({ businessSlug: 'insurance' })).status).toBe(403);
+    expect((await h.as(app, s.loans).patch(`/enquiries/${e.loans}`).send({ statusCode: 'closed', businessSlug: 'insurance' })).status).toBe(403);
+  });
+
+  test('re-classifying when the current assignee would lose access → 409, unless reassigned in the same request', async () => {
+    await h.as(app, s.loans).patch(`/enquiries/${e.loans}`).send({ assignedAdminId: u.loans.id });
+    const conflict = await h.as(app, s.super).patch(`/enquiries/${e.loans}`).send({ businessSlug: 'insurance' });
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.code).toBe('ASSIGNEE_SCOPE_CONFLICT');
+    const [[still]] = await pool.query('SELECT b.slug FROM enquiries e JOIN businesses b ON b.id = e.business_id WHERE e.public_id = ?', [e.loans]);
+    expect(still.slug).toBe('loans');
+
+    const ok = await h.as(app, s.super).patch(`/enquiries/${e.loans}`).send({ businessSlug: 'insurance', assignedAdminId: u.ins.id });
+    expect(ok.status).toBe(200);
+    expect(ok.body.data).toMatchObject({ business: { slug: 'insurance' }, assignedTo: { id: u.ins.id } });
+    expect((await h.auditRows(pool, 'enquiry.classified', e.loans)).map((a) => a.changes)).toEqual([{ from: 'loans', to: 'insurance' }]);
+    // The loans admin has now lost visibility.
+    expect((await h.as(app, s.loans).get(`/enquiries/${e.loans}`)).status).toBe(404);
+  });
+
+  test('un-classifying to Unassigned with a non-super assignee → 409; with null assignee → 200', async () => {
+    expect((await h.as(app, s.super).patch(`/enquiries/${e.loans}`).send({ businessSlug: null })).status).toBe(409);
+    const ok = await h.as(app, s.super).patch(`/enquiries/${e.loans}`).send({ businessSlug: null, assignedAdminId: null });
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.business).toBeNull();
+    // Back to loans for later tests; an enquiry with no assignee re-classifies freely.
+    expect((await h.as(app, s.super).patch(`/enquiries/${e.loans}`).send({ businessSlug: 'loans' })).status).toBe(200);
+  });
+
+  test('no-op changes write no audit rows; an assignee who keeps access does not block re-classification', async () => {
+    const audits = async () => (await pool.query('SELECT COUNT(*) AS n FROM audit_logs WHERE entity_id = ?', [e.loans]))[0][0].n;
+    await h.as(app, s.super).patch(`/enquiries/${e.loans}`).send({ assignedAdminId: u.super2.id });
+    const n = Number(await audits());
+    const same = await h.as(app, s.super).patch(`/enquiries/${e.loans}`).send({ businessSlug: 'loans', assignedAdminId: u.super2.id });
+    expect(same.status).toBe(200);
+    expect(Number(await audits())).toBe(n);
+    // super_admin assignee has access to every company: re-classify without reassigning is fine.
+    const moved = await h.as(app, s.super).patch(`/enquiries/${e.loans}`).send({ businessSlug: 'mutual-funds' });
+    expect(moved.body.data).toMatchObject({ business: { slug: 'mutual-funds' }, assignedTo: { id: u.super2.id } });
+    await h.as(app, s.super).patch(`/enquiries/${e.loans}`).send({ businessSlug: 'loans', assignedAdminId: null });
+  });
+
+  test('unknown business → 400', async () => {
+    const res = await h.as(app, s.super).patch(`/enquiries/${e.loans}`).send({ businessSlug: 'no-such-business' });
+    expect(res.status).toBe(400);
+    expect(res.body.errors).toEqual([{ field: 'businessSlug', message: 'Unknown business' }]);
+  });
+});
+
+describe('notes', () => {
+  test('add (enquiries.update) and list via parent scope; audited without note text', async () => {
+    const add = await h.as(app, s.loans).post(`/enquiries/${e.loans2}/notes`).send({ note: 'Called back, interested' });
+    expect(add.status).toBe(201);
+    expect(add.body.data.note).toBe('Called back, interested');
+    const list = await h.as(app, s.viewer).get(`/enquiries/${e.loans2}/notes`);
+    expect(list.body.data).toEqual([expect.objectContaining({ note: 'Called back, interested', author: { id: u.loans.id, name: 'Loans Admin' } })]);
+    const audit = await h.auditRows(pool, 'enquiry.note_added', e.loans2);
+    expect(JSON.stringify(audit)).not.toContain('Called back');
+  });
+
+  test('viewer cannot write (403); other company → 404; invalid note → 400', async () => {
+    expect((await h.as(app, s.viewer).post(`/enquiries/${e.loans2}/notes`).send({ note: 'x' })).status).toBe(403);
+    expect((await h.as(app, s.ins).post(`/enquiries/${e.loans2}/notes`).send({ note: 'x' })).status).toBe(404);
+    expect((await h.as(app, s.ins).get(`/enquiries/${e.loans2}/notes`)).status).toBe(404);
+    expect((await h.as(app, s.loans).post(`/enquiries/${e.loans2}/notes`).send({ note: '   ' })).status).toBe(400);
+    expect((await h.as(app, s.loans).post(`/enquiries/${e.loans2}/notes`).send({ note: 'x'.repeat(2001) })).status).toBe(400);
+  });
+});
+
+describe('soft delete (D3, AS6)', () => {
+  test('only enquiries.delete; row kept with deleted_at; audited; then hidden everywhere', async () => {
+    expect((await h.as(app, s.loans).delete(`/enquiries/${e.loans2}`)).status).toBe(403);
+    expect((await h.as(app, s.viewer).delete(`/enquiries/${e.loans2}`)).status).toBe(403);
+    const res = await h.as(app, s.super).delete(`/enquiries/${e.loans2}`);
+    expect(res.status).toBe(200);
+    const [[row]] = await pool.query('SELECT deleted_at, full_name FROM enquiries WHERE public_id = ?', [e.loans2]);
+    expect(row.deleted_at).not.toBeNull();
+    expect(row.full_name).toBe('Second Loan'); // data preserved
+    const [[notes]] = await pool.query('SELECT COUNT(*) AS n FROM enquiry_notes n JOIN enquiries e ON e.id = n.enquiry_id WHERE e.public_id = ?', [e.loans2]);
+    expect(Number(notes.n)).toBe(1); // notes kept
+    const audit = await h.auditRows(pool, 'enquiry.soft_deleted', e.loans2);
+    expect(audit[0].changes).toEqual({ business: 'loans', status: 'new' });
+    expect((await h.as(app, s.super).get(`/enquiries/${e.loans2}`)).status).toBe(404);
+    expect(ids(await h.as(app, s.super).get('/enquiries'))).not.toContain(e.loans2);
+    expect((await h.as(app, s.super).delete(`/enquiries/${e.loans2}`)).status).toBe(404);
+  });
+
+  test('no restore or deleted-view API exists (AS6)', async () => {
+    expect((await h.as(app, s.super).post(`/enquiries/${e.loans2}/restore`).send({})).status).toBe(404);
+    expect((await h.as(app, s.super).patch(`/enquiries/${e.loans2}`).send({ statusCode: 'new' })).status).toBe(404);
+    expect((await h.as(app, s.super).get('/enquiries?deleted=true')).status).toBe(400);
+  });
+});
+
+describe('assignees API (AS14)', () => {
+  test('returns only id and name of eligible active users for a granted company', async () => {
+    const res = await h.as(app, s.loans).get('/assignees?business=loans');
+    expect(res.status).toBe(200);
+    for (const item of res.body.data) expect(Object.keys(item).sort()).toEqual(['id', 'name']);
+    expect(res.body.data.map((x) => x.name)).toEqual(['Loans Admin', 'Loans Admin Two', 'Super One', 'Super Two']);
+    expect(JSON.stringify(res.body)).not.toMatch(/@|argon2|role/);
+  });
+
+  test('company outside scope → empty; unassigned → super_admins only for super callers, empty for others', async () => {
+    expect((await h.as(app, s.loans).get('/assignees?business=insurance')).body.data).toEqual([]);
+    expect((await h.as(app, s.loans).get('/assignees?business=unassigned')).body.data).toEqual([]);
+    expect((await h.as(app, s.loans).get('/assignees?business=no-such-co')).body.data).toEqual([]);
+    const sup = await h.as(app, s.super).get('/assignees?business=unassigned');
+    expect(sup.body.data.map((x) => x.name)).toEqual(['Super One', 'Super Two']);
+  });
+
+  test('viewer → 403; missing or invalid business → 400; unauthenticated → 401', async () => {
+    expect((await h.as(app, s.viewer).get('/assignees?business=loans')).status).toBe(403);
+    expect((await h.as(app, s.loans).get('/assignees')).status).toBe(400);
+    expect((await h.as(app, s.loans).get('/assignees?business=Loans!')).status).toBe(400);
+    expect((await h.request(app).get(`${h.ADMIN}/assignees?business=loans`)).status).toBe(401);
+  });
+});

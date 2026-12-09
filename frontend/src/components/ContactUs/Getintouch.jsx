@@ -1,5 +1,13 @@
-import { useId, useState } from 'react';
-import axios from 'axios';
+import { useId, useRef, useState } from 'react';
+import { submitEnquiry } from '../../lib/enquiryApi';
+import {
+  FIX_FIELDS_MESSAGE,
+  LIMITS,
+  normaliseEnquiry,
+  serverFieldErrors,
+  validateEnquiry,
+  validateField,
+} from '../../lib/enquiryValidation';
 import '../../css/ContactUs/Getintouch.css';
 import emailIcon from '../../assets/ContactUs/email.png';
 import phoneIcon from '../../assets/ContactUs/phone.png';
@@ -12,10 +20,23 @@ const INFO_ITEMS = [
 ];
 
 const INITIAL = { name: '', email: '', mobile: '', subject: '', message: '' };
+const FIELDS = Object.keys(INITIAL);
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://advisor-group-company-1.onrender.com';
+const GENERIC_ERROR = 'Something went wrong. Please try again.';
 
-const saveContact = (values) => axios.post(`${API_URL}/api/contact`, values);
+// Default onSubmit: sends the enquiry through the shared API client (VITE_API_URL, no fallback
+// backend). It throws on failure, as custom onSubmit handlers may; `userMessage` carries a
+// message that is safe to show to the visitor and `fieldErrors` the server's per-field errors.
+const saveContact = async (values) => {
+  const result = await submitEnquiry(values);
+  if (!result.ok) {
+    const err = new Error(result.message);
+    err.userMessage = result.message;
+    err.fieldErrors = result.fieldErrors;
+    throw err;
+  }
+  return result;
+};
 
 /**
  * Reusable contact section (left info panel + right form).
@@ -24,7 +45,8 @@ const saveContact = (values) => axios.post(`${API_URL}/api/contact`, values);
  *  panelTitle, panelText, infoItems [{text, href?}] : left blue panel
  *  formTitle, formHint                            : form ka heading + chhota text
  *  buttonText                                     : default "Send Message"
- *  onSubmit(values) => Promise|void               : default: backend /api/contact pe save karta hai
+ *  onSubmit(values) => Promise|void               : default: backend /api/contact pe save karta hai (src/lib/enquiryApi.js); throw = error
+ *                                                   (called only after the field rules in src/lib/enquiryValidation.js pass)
  *  id                                             : section id
  */
 export default function GetInTouch({
@@ -44,24 +66,75 @@ export default function GetInTouch({
   const [form, setForm] = useState(INITIAL);
   const [status, setStatus] = useState('idle'); // idle | sending | success | error
   const [sentName, setSentName] = useState('');
+  const [errorText, setErrorText] = useState(GENERIC_ERROR);
+  const [errors, setErrors] = useState({});
+  const inFlight = useRef(false);
 
-  const handleChange = (e) =>
-    setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setForm((f) => ({ ...f, [name]: value }));
+    // A field already marked invalid is re-checked as the visitor types; the error goes once it is fixed.
+    if (errors[name]) {
+      const next = { ...errors };
+      const message = validateField(name, value);
+      if (message) next[name] = message;
+      else delete next[name];
+      setErrors(next);
+      if (Object.keys(next).length === 0 && status === 'error' && errorText === FIX_FIELDS_MESSAGE) setStatus('idle');
+    }
+  };
+
+  const showErrors = (formEl, next, text) => {
+    setErrors(next);
+    setErrorText(text);
+    setStatus('error');
+    const first = FIELDS.find((f) => next[f]);
+    if (first && formEl) formEl.elements[first]?.focus();
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (inFlight.current) return; // no duplicate requests while one is in progress
+    const formEl = e.currentTarget;
+
+    const found = validateEnquiry(form, FIELDS);
+    if (Object.keys(found).length > 0) {
+      showErrors(formEl, found, FIX_FIELDS_MESSAGE);
+      return;
+    }
+
+    inFlight.current = true;
     setStatus('sending');
     try {
-      await onSubmit(form);
-      setSentName(form.name.trim());
+      const values = normaliseEnquiry(form);
+      await onSubmit(values);
+      setSentName(values.name);
+      setErrors({});
       setForm(INITIAL);
       setStatus('success');
-    } catch {
-      setStatus('error');
+    } catch (err) {
+      const message = err && typeof err.userMessage === 'string' ? err.userMessage : GENERIC_ERROR;
+      const server = serverFieldErrors(err && err.fieldErrors, FIELDS);
+      if (Object.keys(server.errors).length > 0) {
+        showErrors(formEl, server.errors, server.unshown ? message : FIX_FIELDS_MESSAGE);
+      } else {
+        setErrorText(message);
+        setStatus('error');
+      }
+    } finally {
+      inFlight.current = false;
     }
   };
 
   const fid = (name) => `${uid}-${name}`;
+  // aria-invalid / aria-describedby for a field, plus its inline message.
+  const invalid = (name) => (errors[name] ? { 'aria-invalid': true, 'aria-describedby': fid(`${name}-error`) } : {});
+  const fieldError = (name) =>
+    errors[name] && (
+      <span id={fid(`${name}-error`)} className="gt__error">
+        {errors[name]}
+      </span>
+    );
 
   return (
     <section className="gt" id={id}>
@@ -105,7 +178,7 @@ export default function GetInTouch({
         </aside>
 
         {/* ---------- Right: form ---------- */}
-        <form className="gt__form" onSubmit={handleSubmit}>
+        <form className="gt__form" onSubmit={handleSubmit} noValidate>
           <h3 className="gt__form-title">{formTitle}</h3>
           {formHint && <p className="gt__form-hint">{formHint}</p>}
 
@@ -113,12 +186,14 @@ export default function GetInTouch({
             <div className="gt__field">
               <label htmlFor={fid('name')}>Your Name</label>
               <input id={fid('name')} name="name" type="text" placeholder="Enter your name"
-                value={form.name} onChange={handleChange} autoComplete="name" required />
+                value={form.name} onChange={handleChange} autoComplete="name" maxLength={LIMITS.name} required {...invalid('name')} />
+              {fieldError('name')}
             </div>
             <div className="gt__field">
               <label htmlFor={fid('email')}>Your Email</label>
               <input id={fid('email')} name="email" type="email" placeholder="Enter your email"
-                value={form.email} onChange={handleChange} autoComplete="email" required />
+                value={form.email} onChange={handleChange} autoComplete="email" inputMode="email" maxLength={LIMITS.email} required {...invalid('email')} />
+              {fieldError('email')}
             </div>
           </div>
 
@@ -127,19 +202,22 @@ export default function GetInTouch({
             <input id={fid('mobile')} name="mobile" type="tel" inputMode="numeric"
               pattern="[0-9]{10}" maxLength={10} title="10 digit mobile number daalo"
               placeholder="Enter your 10-digit mobile number"
-              value={form.mobile} onChange={handleChange} autoComplete="tel" required />
+              value={form.mobile} onChange={handleChange} autoComplete="tel-national" required {...invalid('mobile')} />
+            {fieldError('mobile')}
           </div>
 
           <div className="gt__field">
             <label htmlFor={fid('subject')}>Subject</label>
             <input id={fid('subject')} name="subject" type="text" placeholder="What is this regarding?"
-              value={form.subject} onChange={handleChange} />
+              value={form.subject} onChange={handleChange} maxLength={LIMITS.subject} {...invalid('subject')} />
+            {fieldError('subject')}
           </div>
 
           <div className="gt__field">
             <label htmlFor={fid('message')}>Message</label>
             <textarea id={fid('message')} name="message" rows={3} placeholder="Write your message..."
-              value={form.message} onChange={handleChange} required />
+              value={form.message} onChange={handleChange} maxLength={LIMITS.message} required {...invalid('message')} />
+            {fieldError('message')}
           </div>
 
           <div className="gt__actions">
@@ -149,8 +227,8 @@ export default function GetInTouch({
 
             <p className={`gt__status gt__status--${status}`} role="status" aria-live="polite">
               {status === 'success' &&
-                `Thank you${sentName ? `, ${sentName}` : ''} for filling the form! We’ve received your message and sent a confirmation SMS to your mobile. Our team will get back to you shortly.`}
-              {status === 'error' && 'Something went wrong. Please try again.'}
+                `Thank you${sentName ? `, ${sentName}` : ''}! We’ve received your enquiry. Our team will contact you shortly.`}
+              {status === 'error' && errorText}
             </p>
           </div>
         </form>

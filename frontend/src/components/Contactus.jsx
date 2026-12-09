@@ -1,46 +1,106 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import '../css/Contact.css';
-import axios from "axios";
+import { submitEnquiry } from '../lib/enquiryApi';
+import {
+  FIX_FIELDS_MESSAGE,
+  LIMITS,
+  normaliseEnquiry,
+  serverFieldErrors,
+  validateEnquiry,
+  validateField,
+} from '../lib/enquiryValidation';
 
 const INTERESTS = ['Insurance', 'Mutual Funds', 'Loans', 'Real Estate', 'Web and Digital'];
 
-const INITIAL = { name: '', mobile: '', email: '', interest: '', message: '' };
+const EMPTY = { name: '', mobile: '', email: '', interest: '', message: '' };
+const FIELDS = Object.keys(EMPTY);
+const RULES = { interests: INTERESTS };
 
-export default function ContactUs({ onSubmit }) {
-  const [form, setForm] = useState(INITIAL);
+// The API URL comes from VITE_API_URL (see src/lib/enquiryApi.js); there is no fallback backend.
+// Field rules: src/lib/enquiryValidation.js (the backend enforces the same rules again).
+// defaultInterest: optional; must exactly match one of INTERESTS (the backend business names),
+// otherwise the dropdown starts empty. The visitor can still change it.
+export default function ContactUs({ defaultInterest = '' }) {
+  const initialInterest = INTERESTS.includes(defaultInterest) ? defaultInterest : '';
+  const initial = { ...EMPTY, interest: initialInterest };
+
+  const [form, setForm] = useState(initial);
+  const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
+  const [status, setStatus] = useState({ type: 'idle', text: '' }); // idle | success | error
+  const inFlight = useRef(false);
 
-const handleChange = (e) =>
+const handleChange = (e) => {
+  const { name, value } = e.target;
   setForm((f) => ({
     ...f,
-    [e.target.name]: e.target.value,
+    [name]: value,
   }));
+  // A field already marked invalid is re-checked as the visitor types; the error goes once it is fixed.
+  if (errors[name]) {
+    const next = { ...errors };
+    const message = validateField(name, value, RULES);
+    if (message) next[name] = message;
+    else delete next[name];
+    setErrors(next);
+    if (Object.keys(next).length === 0 && status.text === FIX_FIELDS_MESSAGE) setStatus({ type: 'idle', text: '' });
+  }
+};
+
+const showErrors = (formEl, next, text) => {
+  setErrors(next);
+  setStatus({ type: 'error', text });
+  const first = FIELDS.find((f) => next[f]);
+  if (first && formEl) formEl.elements[first]?.focus();
+};
 
 const handleSubmit = async (e) => {
   e.preventDefault();
+  if (inFlight.current) return; // no duplicate requests while one is in progress
+  const formEl = e.currentTarget;
 
+  const found = validateEnquiry(form, FIELDS, RULES);
+  if (Object.keys(found).length > 0) {
+    showErrors(formEl, found, FIX_FIELDS_MESSAGE);
+    return;
+  }
+
+  inFlight.current = true;
   setSending(true);
+  setStatus({ type: 'idle', text: '' });
 
   try {
-    const response = await axios.post(
-      "https://advisor-group-company-1.onrender.com/api/contact",
-      form
-    );
+    const result = await submitEnquiry(normaliseEnquiry(form));
 
-    console.log(response.data);
-
-    alert("Enquiry Submitted Successfully");
-
-    setForm(INITIAL);
-
-  } catch (error) {
-    console.error(error);
-
-    alert("Error Submitting Form");
+    if (result.ok) {
+      setStatus({
+        type: 'success',
+        text: 'Thank you, we’ve received your enquiry. Our team will contact you shortly.',
+      });
+      setErrors({});
+      setForm(initial);
+    } else {
+      const server = serverFieldErrors(result.fieldErrors, FIELDS);
+      if (Object.keys(server.errors).length > 0) {
+        showErrors(formEl, server.errors, server.unshown ? result.message : FIX_FIELDS_MESSAGE);
+      } else {
+        setStatus({ type: 'error', text: result.message });
+      }
+    }
   } finally {
+    inFlight.current = false;
     setSending(false);
   }
 };
+
+  // aria-invalid / aria-describedby for a field, plus its inline message.
+  const invalid = (name) => (errors[name] ? { 'aria-invalid': true, 'aria-describedby': `c-${name}-error` } : {});
+  const fieldError = (name) =>
+    errors[name] && (
+      <span id={`c-${name}-error`} className="contact__error">
+        {errors[name]}
+      </span>
+    );
 
   return (
     <section className="contact">
@@ -48,7 +108,7 @@ const handleSubmit = async (e) => {
         Contact <span>Us</span>
       </h2>
 
-      <form className="contact__card" onSubmit={handleSubmit}>
+      <form className="contact__card" onSubmit={handleSubmit} noValidate>
         <div className="contact__grid">
           <div className="contact__field">
             <label htmlFor="c-name">Full Name</label>
@@ -59,8 +119,11 @@ const handleSubmit = async (e) => {
               value={form.name}
               onChange={handleChange}
               autoComplete="name"
+              maxLength={LIMITS.name}
               required
+              {...invalid('name')}
             />
+            {fieldError('name')}
           </div>
 
           <div className="contact__field">
@@ -75,9 +138,11 @@ const handleSubmit = async (e) => {
               maxLength={10}
               value={form.mobile}
               onChange={handleChange}
-              autoComplete="tel"
+              autoComplete="tel-national"
               required
+              {...invalid('mobile')}
             />
+            {fieldError('mobile')}
           </div>
 
           <div className="contact__field">
@@ -86,11 +151,15 @@ const handleSubmit = async (e) => {
               id="c-email"
               name="email"
               type="email"
+              inputMode="email"
               value={form.email}
               onChange={handleChange}
               autoComplete="email"
+              maxLength={LIMITS.email}
               required
+              {...invalid('email')}
             />
+            {fieldError('email')}
           </div>
 
           <div className="contact__field">
@@ -100,12 +169,14 @@ const handleSubmit = async (e) => {
               name="interest"
               value={form.interest}
               onChange={handleChange}
+              {...invalid('interest')}
             >
               <option value="" />
               {INTERESTS.map((i) => (
                 <option key={i} value={i}>{i}</option>
               ))}
             </select>
+            {fieldError('interest')}
           </div>
 
           <div className="contact__field contact__field--full">
@@ -116,13 +187,21 @@ const handleSubmit = async (e) => {
               rows={4}
               value={form.message}
               onChange={handleChange}
+              maxLength={LIMITS.message}
+              required
+              {...invalid('message')}
             />
+            {fieldError('message')}
           </div>
         </div>
 
         <button type="submit" className="contact__btn" disabled={sending}>
           {sending ? 'Sending…' : 'Submit Enquiry'}
         </button>
+
+        <p className={`contact__status contact__status--${status.type}`} role="status" aria-live="polite">
+          {status.text}
+        </p>
       </form>
     </section>
   );

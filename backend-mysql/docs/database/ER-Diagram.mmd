@@ -1,0 +1,185 @@
+---
+title: "Advisor Group – database (MySQL 8 / TiDB): 13 application tables + 2 Knex system tables, 16 relationships"
+config:
+  theme: base
+  themeVariables:
+    fontFamily: "Inter, Helvetica, Arial, sans-serif"
+    fontSize: 15px
+    primaryColor: "#ffffff"
+    primaryBorderColor: "#0b3a8a"
+    lineColor: "#5b6b8c"
+    tertiaryColor: "#f4f6fb"
+  er:
+    layoutDirection: TB
+    entityPadding: 18
+---
+%% Advisor Group - MySQL database ER diagram
+%% Source of truth: backend-mysql/src/db/migrations/ (4 migrations), verified against a MySQL 8.0 test schema.
+%% Production is TiDB: CHECK constraints are not enforced there while tidb_enable_check_constraint = OFF.
+%% 13 application tables + 2 Knex migration tables (grey, dashed; managed by Knex, no relationships).
+%% Notation: PK primary key, FK foreign key, UK unique key.
+%% Cardinality: ||--o{ one-to-many (parent required), |o--o{ zero-or-one-to-many (nullable FK).
+erDiagram
+
+    %% ---------- Sessions and audit ----------
+    admin_users ||--o{ admin_sessions : "owns"
+    admin_users |o--o{ audit_logs : "performed by"
+
+    %% ---------- Access control ----------
+    roles ||--o{ admin_users : "has role"
+    roles ||--o{ role_permissions : "grants"
+    permissions ||--o{ role_permissions : "granted via"
+    admin_users |o--o{ admin_users : "created_by"
+    admin_users ||--o{ admin_business_access : "has access"
+    businesses ||--o{ admin_business_access : "accessible by"
+    admin_users |o--o{ admin_business_access : "granted_by"
+
+    %% ---------- Enquiries ----------
+    businesses |o--o{ enquiries : "classifies (NULL = Unassigned)"
+    enquiry_statuses ||--o{ enquiries : "status of"
+    admin_users |o--o{ enquiries : "assigned to"
+    enquiries ||--o{ enquiry_notes : "has"
+    admin_users ||--o{ enquiry_notes : "writes"
+    enquiries ||--o{ sms_notifications : "triggers"
+    admin_users |o--o{ sms_notifications : "requested retry"
+
+    businesses {
+        smallint id PK
+        varchar(50) slug UK "CHECK kebab-case"
+        varchar(100) name UK "exact form interest name"
+        boolean is_active
+        smallint sort_order
+        datetime(3) created_at
+        datetime(3) updated_at
+    }
+    enquiry_statuses {
+        tinyint id PK "1 new | 2 in_progress | 3 closed | 4 spam"
+        varchar(30) code UK
+        varchar(50) label
+        boolean is_terminal
+        tinyint sort_order
+    }
+    roles {
+        tinyint id PK "1 super_admin | 2 admin | 3 viewer"
+        varchar(30) code UK
+        varchar(60) name
+    }
+    permissions {
+        smallint id PK
+        varchar(60) code UK
+        varchar(200) description
+    }
+    role_permissions {
+        tinyint role_id PK, FK "composite PK, CASCADE"
+        smallint permission_id PK, FK "composite PK, CASCADE"
+    }
+    admin_users {
+        int id PK
+        char(36) public_id UK "UUID"
+        varchar(254) email UK "lower-case"
+        varchar(100) full_name
+        varchar(255) password_hash "argon2id"
+        tinyint role_id FK
+        boolean is_active
+        smallint failed_login_count
+        datetime(3) locked_until
+        datetime(3) password_changed_at "NULL = temporary password"
+        datetime(3) last_login_at
+        int created_by FK "self, nullable"
+        datetime(3) created_at
+        datetime(3) updated_at
+    }
+    admin_business_access {
+        int admin_id PK, FK "composite PK, CASCADE"
+        smallint business_id PK, FK "composite PK, CASCADE"
+        int granted_by FK "nullable"
+        datetime(3) granted_at
+    }
+    enquiries {
+        bigint id PK
+        char(36) public_id UK "UUID used by the API"
+        smallint business_id FK "nullable = Unassigned"
+        tinyint status_id FK "default 1 (new)"
+        int assigned_admin_id FK "nullable"
+        varchar(100) full_name "CHECK not blank"
+        char(10) mobile "CHECK exactly 10 digits"
+        varchar(254) email "NOT NULL (migration 20261207000001)"
+        varchar(150) subject "optional"
+        text message "NOT NULL (migration 20261207000001)"
+        datetime(3) deleted_at "soft delete"
+        datetime(3) created_at
+        datetime(3) updated_at
+    }
+    enquiry_notes {
+        bigint id PK
+        bigint enquiry_id FK
+        int admin_id FK "author"
+        text note
+        datetime(3) created_at
+    }
+    sms_notifications {
+        bigint id PK
+        bigint enquiry_id FK
+        varchar(30) provider "fast2sms"
+        varchar(50) template_code
+        enum trigger_type "submission | manual_retry"
+        int requested_by_admin_id FK "CHECK set for manual_retry"
+        enum status "pending | sending | sent | failed | skipped"
+        varchar(50) status_reason
+        varchar(100) provider_request_id
+        varchar(500) error_message "sanitised"
+        datetime(3) claimed_at
+        datetime(3) attempted_at "counts toward 3 per 24 h cap"
+        datetime(3) completed_at
+        datetime(3) created_at
+        datetime(3) updated_at
+    }
+    admin_sessions {
+        char(64) id PK "SHA-256 of cookie session id"
+        int admin_id FK "CASCADE"
+        json data "CSRF secret only"
+        varbinary(16) ip_address
+        varchar(255) user_agent
+        datetime(3) created_at
+        datetime(3) last_activity_at "idle timeout 30 min"
+        datetime(3) expires_at "absolute timeout 8 h"
+        datetime(3) revoked_at
+    }
+    login_attempts {
+        bigint id PK
+        varchar(254) email "no FK by design"
+        varbinary(16) ip_address
+        boolean succeeded
+        datetime(3) attempted_at
+    }
+    audit_logs {
+        bigint id PK
+        int admin_id FK "SET NULL on delete"
+        varchar(50) action
+        varchar(50) entity_type
+        varchar(36) entity_id "polymorphic, no FK"
+        json changes "ids and codes only, no PII"
+        varbinary(16) ip_address
+        char(36) request_id
+        datetime(3) created_at
+    }
+    knex_migrations["knex_migrations (Knex system table)"] {
+        int id PK
+        varchar(255) name "migration file name"
+        int batch
+        timestamp migration_time
+    }
+    knex_migrations_lock["knex_migrations_lock (Knex system table)"] {
+        int index PK
+        int is_locked
+    }
+
+    classDef access fill:#eef3fc,stroke:#0b3a8a,stroke-width:2px
+    classDef enquiry fill:#fdf0ee,stroke:#d73926,stroke-width:2px
+    classDef ops fill:#f1f7ef,stroke:#2f7a3b,stroke-width:2px
+    classDef knex fill:#f3f3f3,stroke:#9a9a9a,stroke-width:1px,stroke-dasharray:6 4,color:#666
+
+    class roles,permissions,role_permissions,admin_users,admin_business_access access
+    class businesses,enquiry_statuses,enquiries,enquiry_notes,sms_notifications enquiry
+    class admin_sessions,login_attempts,audit_logs ops
+    class knex_migrations,knex_migrations_lock knex

@@ -1,0 +1,85 @@
+name: backend-mysql-ci
+
+on:
+  push:
+    paths:
+      - 'backend-mysql/**'
+      - 'frontend/src/components/Contactus.jsx'
+      - '.github/workflows/backend-mysql-ci.yml'
+  pull_request:
+    paths:
+      - 'backend-mysql/**'
+      - 'frontend/src/components/Contactus.jsx'
+      - '.github/workflows/backend-mysql-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-mysql
+    env:
+      NODE_ENV: test
+      LOG_LEVEL: silent
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_USER: fa_test
+      # DB_PASSWORD is generated and masked by the "Start disposable MySQL 8" step.
+      DB_NAME: fa_test
+      DB_SSL: 'false'
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      # MySQL is started here instead of as a `services:` container because the
+      # runner prints service-container output and `docker create -e NAME=value`
+      # command lines into the public log. Here:
+      # - the user password is random per run and masked before first use;
+      # - the root password is random inside the container and never leaves it;
+      # - values reach docker by variable name only (no value on any command line);
+      # - container output is discarded with --log-driver none.
+      - name: Start disposable MySQL 8 (masked credentials, container output discarded)
+        working-directory: .
+        run: |
+          set +x
+          db_password="$(openssl rand -hex 24)"
+          echo "::add-mask::${db_password}"
+          echo "DB_PASSWORD=${db_password}" >> "$GITHUB_ENV"
+          MYSQL_PASSWORD="${db_password}" docker run --detach --name fa-mysql-ci \
+            --log-driver none \
+            --publish 127.0.0.1:3306:3306 \
+            --env MYSQL_PASSWORD \
+            --env MYSQL_RANDOM_ROOT_PASSWORD=yes \
+            --env MYSQL_DATABASE=fa_test \
+            --env MYSQL_USER=fa_test \
+            --health-cmd "mysqladmin ping -h 127.0.0.1 --silent" \
+            --health-interval 5s --health-timeout 5s --health-retries 30 \
+            mysql:8.0 > /dev/null
+          unset db_password
+          for _ in $(seq 1 60); do
+            status="$(docker inspect --format '{{.State.Health.Status}}' fa-mysql-ci)"
+            if [ "$status" = "healthy" ]; then
+              echo "MySQL $(docker inspect --format '{{.Config.Image}}' fa-mysql-ci) is healthy"
+              exit 0
+            fi
+            if [ "$status" = "unhealthy" ]; then break; fi
+            sleep 5
+          done
+          echo "::error::MySQL did not become healthy (last status: ${status})"
+          exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend-mysql/package-lock.json
+      - run: npm ci
+      - name: Dependency audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Unit, API and MySQL integration tests with coverage gate (80 %)
+        run: npm run test:ci
+      - name: Remove MySQL container
+        if: always()
+        working-directory: .
+        run: docker rm --force --volumes fa-mysql-ci > /dev/null 2>&1 || true

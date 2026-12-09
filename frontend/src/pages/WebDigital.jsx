@@ -14,7 +14,7 @@ export default function WebDigital() {
             <WebHero />
             <DigitalSolutions />
             <FAQ faqs={webDigitalFaqs} disclaimer={DISCLAIMER_WebDigital} />
-            <ContactUs />
+            <ContactUs defaultInterest="Web and Digital" />
             <Footer />
         </div>
         </>
