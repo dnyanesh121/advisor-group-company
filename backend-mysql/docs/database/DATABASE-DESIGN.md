@@ -267,7 +267,7 @@ These rules span tables or depend on business logic, so the API enforces them ra
   - name: 2–100 characters;
   - mobile: no single repeated digit;
   - email and message: **required** and not blank. The database also enforces `NOT NULL` once migration `20261207000001` is applied; "not blank" is enforced by the API only.
-- `sms_notifications.status_reason` comes from a fixed set (`no_api_key`, `daily_cap`, `provider_error`, `timeout`, `unknown_outcome`).
+- `sms_notifications.status_reason` comes from a fixed set (`no_api_key`, `sms_disabled`, `daily_cap`, `provider_error`, `timeout`, `unknown_outcome`). `sms_disabled` means SMS sending is switched off in code (`SECURITY.sms.sendingEnabled` in `src/config/security.js`); no provider call was made.
 - `audit_logs.entity_id` refers to different tables depending on `entity_type`, so it cannot have a foreign key. This is intentional: audit history survives any deletion.
 
 ## 7. Missing referential integrity

@@ -63,10 +63,19 @@ describe('app foundation', () => {
     expect((await request(app).put('/api/contact').send({})).status).toBe(404);
   });
 
-  test('without FAST2SMS_API_KEY the app builds a disabled SMS service (nothing can be sent)', () => {
+  test('SMS is switched off in code: no SMS service can send, even with FAST2SMS_API_KEY set', () => {
+    const { SECURITY } = require('../../src/config/security');
     const { createSmsFromEnv } = require('../../src/modules/sms/service');
-    expect(createSmsFromEnv(env, { pool: okPool, logger }).enabled).toBe(false);
-    expect(createSmsFromEnv({ ...env, FAST2SMS_API_KEY: 'k' }, { pool: okPool, logger }).enabled).toBe(true);
+    expect(SECURITY.sms.sendingEnabled).toBe(false);
+    expect(createSmsFromEnv(env, { pool: okPool, logger })).toMatchObject({ enabled: false, skipReason: 'sms_disabled' });
+    expect(createSmsFromEnv({ ...env, FAST2SMS_API_KEY: 'k' }, { pool: okPool, logger })).toMatchObject({ enabled: false, skipReason: 'sms_disabled' });
+  });
+
+  test('when SMS is switched back on: no key → disabled (no_api_key); a key → enabled', () => {
+    const { createSmsFromEnv } = require('../../src/modules/sms/service');
+    const on = { pool: okPool, logger, sendingEnabled: true };
+    expect(createSmsFromEnv(env, on)).toMatchObject({ enabled: false, skipReason: 'no_api_key' });
+    expect(createSmsFromEnv({ ...env, FAST2SMS_API_KEY: 'k' }, on)).toMatchObject({ enabled: true, skipReason: null });
   });
 
   test('API content security policy is default-src none', async () => {

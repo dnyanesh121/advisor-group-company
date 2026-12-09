@@ -110,9 +110,10 @@ function unknownInterest() {
 
 /**
  * §4.4: one transaction inserts the enquiry (status new) and its outbox row
- * (pending, or skipped/no_api_key). Nothing after the commit can fail the submission.
+ * (pending, or skipped/no_api_key or skipped/sms_disabled). Nothing after the commit can fail
+ * the submission.
  */
-async function submitEnquiry(pool, { input, smsEnabled }) {
+async function submitEnquiry(pool, { input, smsEnabled, smsSkipReason }) {
   return withTransaction(pool, async (conn) => {
     let businessId = null;
     if (input.interest !== null) {
@@ -126,7 +127,7 @@ async function submitEnquiry(pool, { input, smsEnabled }) {
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [publicId, businessId, input.name, input.mobile, input.email, input.subject, input.message],
     );
-    const smsId = await sms.insertOutboxRow(conn, { enquiryId: res.insertId, trigger: 'submission', enabled: smsEnabled });
+    const smsId = await sms.insertOutboxRow(conn, { enquiryId: res.insertId, trigger: 'submission', enabled: smsEnabled, skipReason: smsSkipReason || undefined });
     const [[{ created_at: createdAt }]] = await conn.query('SELECT created_at FROM enquiries WHERE id = ?', [res.insertId]);
     return { publicId, createdAt, smsId, businessId };
   });

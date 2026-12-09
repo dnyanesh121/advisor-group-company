@@ -53,6 +53,12 @@ the code.
 
 ### SMS outbox
 
+**SMS sending is currently switched off.** `SECURITY.sms.sendingEnabled` in
+`src/config/security.js` is `false`: no SMS is sent to anyone (on submission, by the sweeper
+or by a manual retry), even when `FAST2SMS_API_KEY` is set. Enquiries are still saved, and each
+outbox row is recorded as `skipped/sms_disabled`; manual retry answers `409 SMS_DISABLED`.
+To turn SMS back on, set it to `true` (the behaviour below then applies unchanged).
+
 The enquiry and its outbox row are written in one transaction. The SMS is sent after
 the response, so an SMS problem never fails a submission. Without `FAST2SMS_API_KEY`
 each row is recorded as `skipped/no_api_key`. A separate 60 s sweeper sends pending

@@ -150,7 +150,7 @@ Why these values differ from production:
 | `TRUST_PROXY` | `0` | Nothing sits in front of the API locally. |
 | `HOST` | empty | Listen on all interfaces (the default outside production). Production defaults to `127.0.0.1`. |
 | `DB_MIGRATION_USER` / `DB_MIGRATION_PASSWORD` | empty | The migration account is passed only to the migration commands (section 5), so its password is not stored here. If you prefer, put `fa_migrator` and its password here: only migrations use them, never the running API. |
-| `FAST2SMS_API_KEY` | empty | **Keep it empty.** Enquiries are still saved; each SMS is recorded as `skipped/no_api_key`. A real key would send real SMS to whatever mobile number you type. |
+| `FAST2SMS_API_KEY` | empty | **Keep it empty.** SMS sending is currently switched off in code (`SECURITY.sms.sendingEnabled = false` in `src/config/security.js`), so no SMS is sent even with a key and each SMS is recorded as `skipped/sms_disabled`. If SMS is switched back on, a real key would send real SMS to whatever mobile number you type. |
 
 Invalid configuration stops the API at start with a message that lists only the
 variable **names**, e.g. `Invalid environment configuration: DB_NAME, DB_PORT`.

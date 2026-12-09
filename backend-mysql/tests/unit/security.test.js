@@ -12,8 +12,9 @@ describe('approved fixed values', () => {
     });
   });
 
-  test('SMS: 3 per mobile per 24 h, outbox sweeper 60 s, stuck sending 5 min (D5, P7, AS7)', () => {
+  test('SMS: switched off; 3 per mobile per 24 h, outbox sweeper 60 s, stuck sending 5 min (D5, P7, AS7)', () => {
     expect(SECURITY.sms).toEqual({
+      sendingEnabled: false,
       maxAttemptsPerMobilePer24h: 3,
       outboxSweeperIntervalMs: 60_000,
       stuckSendingTimeoutMs: 300_000,
