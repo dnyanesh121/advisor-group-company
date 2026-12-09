@@ -90,10 +90,8 @@ function fromResponse(status, data) {
     const fieldErrors = safeFieldErrors(data);
     return failure('validation', validationMessage(fieldErrors), fieldErrors);
   }
-  if (status === 429) {
-    const msg = data && typeof data.message === 'string' && data.message.length <= 300 ? data.message : MESSAGES.rateLimit;
-    return failure('rate_limit', msg);
-  }
+  // Always our own text: a server-supplied message is never shown (security hardening 8.3).
+  if (status === 429) return failure('rate_limit', MESSAGES.rateLimit);
   if (status === 403) return failure('forbidden', MESSAGES.forbidden);
   if (status === 413) return failure('too_large', MESSAGES.tooLarge);
   if (status === 415) return failure('unsupported', MESSAGES.server);

@@ -89,6 +89,18 @@ describe('scoped listing (C3, C8, §4.6.3)', () => {
       expect(res.body.message).toBe('Validation failed');
     }
   });
+
+  test('unknown query or body keys get a fixed "Unknown field" error that never echoes the key (8.1)', async () => {
+    const key = '<script>alert(1)</script>';
+    const q = await h.as(app, s.super).get(`/enquiries?${encodeURIComponent(key)}=1`);
+    expect(q.status).toBe(400);
+    expect(q.body.errors).toEqual([{ field: '(body)', message: 'Unknown field' }]);
+    expect(q.text).not.toContain('script');
+    const b = await h.as(app, s.super).patch(`/enquiries/${e.loans}`).send({ statusCode: 'new', [key]: 1 });
+    expect(b.status).toBe(400);
+    expect(b.body.errors).toEqual([{ field: '(body)', message: 'Unknown field' }]);
+    expect(b.text).not.toContain('script');
+  });
 });
 
 describe('single record scope (404 + scope.denied)', () => {
