@@ -67,6 +67,19 @@ BOM, `Cache-Control: no-store`, formula-injection protection, 10 exports / hour 
 and writes an `enquiry.exported` audit row (filters and row count only). Exported
 files contain customer data: follow the handling rules in design §4.12.
 
+Date filters (`from`, `to`; also on `GET /api/v1/admin/enquiries`): a date only
+(`YYYY-MM-DD`) is a whole calendar day in India Standard Time (Asia/Kolkata, UTC+05:30).
+`from` starts at 00:00 IST; `to` includes the whole day (it ends before 00:00 IST on the
+next day). A full ISO 8601 timestamp with `Z` or an offset is used exactly, both ends
+inclusive. `Created At (UTC)` in the file stays in UTC. (`GET /api/v1/admin/audit-logs`
+keeps its UTC meaning for date-only values.)
+
+**Staff without an Admin Panel** download the CSV with the Windows PowerShell helper
+`scripts/export-enquiries.ps1`: it signs in through this API (hidden password prompt,
+temporary-password change), downloads with optional date, business and status filters,
+and signs out. Step-by-step guide for non-technical staff:
+**[docs/STAFF_CSV_EXPORT.md](docs/STAFF_CSV_EXPORT.md)**.
+
 ## Rollback hand-off (D7)
 
 If a rollback to the old backend is ever needed, enquiries received in MySQL after cutover

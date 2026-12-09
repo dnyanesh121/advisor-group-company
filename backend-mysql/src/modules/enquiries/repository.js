@@ -1,6 +1,7 @@
 'use strict';
 
 const { escapeLike } = require('../../lib/db');
+const { dateRangePredicates } = require('../../lib/dateRange');
 
 const FROM = `FROM enquiries e
   JOIN enquiry_statuses s ON s.id = e.status_id
@@ -67,8 +68,10 @@ function buildFilter(scope, f) {
     where.push('b.slug = ?'), params.push(f.business);
   }
   if (f.assignedTo) (where.push('au.public_id = ?'), params.push(f.assignedTo));
-  if (f.from) (where.push('e.created_at >= ?'), params.push(new Date(f.from)));
-  if (f.to) (where.push('e.created_at <= ?'), params.push(new Date(f.to)));
+  // Date-only values are whole days in IST; full timestamps are exact instants (lib/dateRange.js).
+  const range = dateRangePredicates('e.created_at', f);
+  where.push(...range.conditions);
+  params.push(...range.params);
   if (f.q) {
     const like = `%${escapeLike(f.q)}%`;
     where.push('(e.full_name LIKE ? OR e.mobile LIKE ? OR e.email LIKE ? OR e.subject LIKE ? OR e.message LIKE ?)');

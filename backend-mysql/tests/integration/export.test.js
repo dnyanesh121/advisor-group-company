@@ -46,32 +46,8 @@ afterAll(async () => {
   await knex.destroy();
 });
 
-const download = (session, query = '', target = app) =>
-  h.as(target, session).get(`/enquiries/export${query}`).buffer(true).parse((res, cb) => {
-    const chunks = [];
-    res.on('data', (c) => chunks.push(c));
-    res.on('end', () => cb(null, Buffer.concat(chunks)));
-  });
-
-/** Minimal RFC 4180 parser for verification (handles quoted newlines and doubled quotes). */
-function parseCsv(text) {
-  const rows = [];
-  let row = [];
-  let cell = '';
-  let quoted = false;
-  for (let i = 0; i < text.length; i += 1) {
-    const c = text[i];
-    if (quoted) {
-      if (c === '"' && text[i + 1] === '"') (cell += '"'), (i += 1);
-      else if (c === '"') quoted = false;
-      else cell += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ',') row.push(cell), (cell = '');
-    else if (c === '\r' && text[i + 1] === '\n') row.push(cell), rows.push(row), (row = []), (cell = ''), (i += 1);
-    else cell += c;
-  }
-  return rows;
-}
+const download = (session, query = '', target = app) => h.downloadExport(target, session, query);
+const { parseCsv } = h;
 
 const idsOf = (rows) => rows.slice(1).map((r) => r[0]).sort();
 

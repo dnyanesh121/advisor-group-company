@@ -112,4 +112,36 @@ function as(app, s) {
   return { get: wrap('get'), post: wrap('post'), patch: wrap('patch'), put: wrap('put'), delete: wrap('delete') };
 }
 
-module.exports = { env, PW, ADMIN, silent, setupDb, makeApp, makeSms, fakeTransport, createUser, login, sessionFrom, insertEnquiry, auditRows, as, request };
+/** GET /enquiries/export as `s`, with the raw response bytes in res.body (a Buffer). */
+function downloadExport(app, s, query = '') {
+  return as(app, s).get(`/enquiries/export${query}`).buffer(true).parse((res, cb) => {
+    const chunks = [];
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', () => cb(null, Buffer.concat(chunks)));
+  });
+}
+
+/** Minimal RFC 4180 parser for verification (handles quoted newlines and doubled quotes). */
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') (cell += '"'), (i += 1);
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') row.push(cell), (cell = '');
+    else if (c === '\r' && text[i + 1] === '\n') row.push(cell), rows.push(row), (row = []), (cell = ''), (i += 1);
+    else cell += c;
+  }
+  return rows;
+}
+
+module.exports = {
+  env, PW, ADMIN, silent, setupDb, makeApp, makeSms, fakeTransport, createUser, login, sessionFrom, insertEnquiry, auditRows, as, request,
+  downloadExport, parseCsv,
+};

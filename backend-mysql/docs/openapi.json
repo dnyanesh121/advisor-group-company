@@ -648,10 +648,10 @@
             "$ref": "#/components/parameters/assignedTo"
           },
           {
-            "$ref": "#/components/parameters/from"
+            "$ref": "#/components/parameters/enquiryFrom"
           },
           {
-            "$ref": "#/components/parameters/to"
+            "$ref": "#/components/parameters/enquiryTo"
           },
           {
             "$ref": "#/components/parameters/q"
@@ -675,7 +675,7 @@
         ],
         "responses": {
           "200": {
-            "description": "UTF-8 CSV with BOM. Columns: Enquiry ID, Created At (UTC), Business, Status, Name, Mobile, Email, Subject, Message, Assignee, Latest SMS Status. Cells starting with = + - @ tab or CR are prefixed with a single quote. Every export is audited (`enquiry.exported`, filters and row count only).",
+            "description": "UTF-8 CSV with BOM. Columns: Enquiry ID, Created At (UTC), Business, Status, Name, Mobile, Email, Subject, Message, Assignee, Latest SMS Status. Cells starting with = + - @ tab or CR are prefixed with a single quote. Every export is audited (`enquiry.exported`, filters and row count only). Date-only `from` / `to` are whole calendar days in India Standard Time (Asia/Kolkata); `Created At (UTC)` stays in UTC.",
             "headers": {
               "Content-Disposition": {
                 "schema": {
@@ -725,10 +725,10 @@
             "$ref": "#/components/parameters/assignedTo"
           },
           {
-            "$ref": "#/components/parameters/from"
+            "$ref": "#/components/parameters/enquiryFrom"
           },
           {
-            "$ref": "#/components/parameters/to"
+            "$ref": "#/components/parameters/enquiryTo"
           },
           {
             "$ref": "#/components/parameters/q"
@@ -2119,6 +2119,7 @@
       "from": {
         "name": "from",
         "in": "query",
+        "description": "Audit logs created at or after this instant: an ISO 8601 timestamp with `Z` or an offset. A date only (`YYYY-MM-DD`) means 00:00 UTC on that date.",
         "schema": {
           "type": "string",
           "format": "date-time"
@@ -2127,10 +2128,47 @@
       "to": {
         "name": "to",
         "in": "query",
+        "description": "Audit logs created at or before this instant (inclusive): an ISO 8601 timestamp with `Z` or an offset. A date only (`YYYY-MM-DD`) means 00:00 UTC on that date.",
         "schema": {
           "type": "string",
           "format": "date-time"
         }
+      },
+      "enquiryFrom": {
+        "name": "from",
+        "in": "query",
+        "description": "Enquiries created at or after this point. A date only (`YYYY-MM-DD`) is a calendar day in India Standard Time (Asia/Kolkata, UTC+05:30): from 00:00 IST that day. A full ISO 8601 timestamp needs `Z` or an offset (for example `2026-12-09T09:30:00+05:30`) and is used exactly (inclusive).",
+        "schema": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "string",
+              "format": "date-time"
+            }
+          ]
+        },
+        "example": "2026-12-01"
+      },
+      "enquiryTo": {
+        "name": "to",
+        "in": "query",
+        "description": "Enquiries created up to this point. A date only (`YYYY-MM-DD`) includes that WHOLE day in India Standard Time (Asia/Kolkata): everything before 00:00 IST on the next day. A full ISO 8601 timestamp needs `Z` or an offset and is used exactly (inclusive).",
+        "schema": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "string",
+              "format": "date-time"
+            }
+          ]
+        },
+        "example": "2026-12-31"
       },
       "q": {
         "name": "q",
