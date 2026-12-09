@@ -30,6 +30,8 @@ const schema = z
     HOST: z.string().regex(/^[A-Za-z0-9.:-]{1,253}$/).optional(),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
     TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
+    // TEMPORARY (finding P2-02): log the proxy-chain shape on admin login. Off by default.
+    PROXY_DIAGNOSTICS: boolString,
     DB_HOST: z.string().min(1),
     DB_PORT: z.coerce.number().int().min(1).max(65535).default(3306),
     DB_USER: z.string().min(1),

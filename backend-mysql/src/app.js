@@ -4,6 +4,7 @@ const express = require('express');
 const helmet = require('helmet');
 const { requestId } = require('./middlewares/requestId');
 const { httpLogger } = require('./middlewares/httpLogger');
+const { mountProxyDiagnostics } = require('./middlewares/proxyDiagnostics');
 const { notFound } = require('./middlewares/notFound');
 const { errorHandler } = require('./middlewares/errorHandler');
 const { legacyContactRouter } = require('./legacy/contact.routes');
@@ -22,6 +23,7 @@ function createApp({ env, logger, pool, sms = createSmsFromEnv(env, { pool, logg
 
   app.use(requestId());
   app.use(httpLogger(logger));
+  mountProxyDiagnostics(app, { env, logger }); // TEMPORARY (P2-02); off unless PROXY_DIAGNOSTICS=true
   // JSON API only: the strictest content security policy (design §5.3).
   app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } }));
 
