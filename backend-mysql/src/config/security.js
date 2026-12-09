@@ -12,6 +12,10 @@ const SECURITY = Object.freeze({
     cleanupSweeperIntervalMs: 60 * 1000, // AS15, independent job
   }),
   sms: Object.freeze({
+    // Master switch for ALL outgoing SMS (submission acknowledgement, outbox sweeper, manual
+    // retry). false: no SMS is ever sent, even if FAST2SMS_API_KEY is set; enquiries are still
+    // saved and each outbox row is recorded as skipped/sms_disabled. Set to true to re-enable.
+    sendingEnabled: false,
     maxAttemptsPerMobilePer24h: 3, // D5 / AS15
     outboxSweeperIntervalMs: 60 * 1000, // P7, independent job
     stuckSendingTimeoutMs: 5 * 60 * 1000, // AS7

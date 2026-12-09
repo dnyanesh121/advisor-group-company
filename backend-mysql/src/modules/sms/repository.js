@@ -63,12 +63,12 @@ async function pendingIds(db, limit) {
   return rows.map((r) => r.id);
 }
 
-/** Outbox row written in the enquiry transaction (§4.4): pending, or skipped/no_api_key (BL6). */
-async function insertOutboxRow(db, { enquiryId, trigger, requestedByAdminId = null, enabled }) {
+/** Outbox row written in the enquiry transaction (§4.4): pending, or skipped/<skipReason> (BL6). */
+async function insertOutboxRow(db, { enquiryId, trigger, requestedByAdminId = null, enabled, skipReason = 'no_api_key' }) {
   const [r] = await db.query(
     `INSERT INTO sms_notifications (enquiry_id, trigger_type, requested_by_admin_id, status, status_reason, completed_at)
      VALUES (?, ?, ?, ?, ?, ${enabled ? 'NULL' : 'NOW(3)'})`,
-    [enquiryId, trigger, requestedByAdminId, enabled ? 'pending' : 'skipped', enabled ? null : 'no_api_key'],
+    [enquiryId, trigger, requestedByAdminId, enabled ? 'pending' : 'skipped', enabled ? null : skipReason],
   );
   return r.insertId;
 }

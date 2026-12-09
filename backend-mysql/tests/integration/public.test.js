@@ -357,6 +357,50 @@ describe('request handling (§4.3, §4.8, §4.9)', () => {
   });
 });
 
+describe('SMS switched off (SECURITY.sms.sendingEnabled = false): enquiries saved, no SMS to anyone', () => {
+  const { createSmsFromEnv } = require('../../src/modules/sms/service');
+  // Built exactly as production builds it (createSmsFromEnv), WITH an API key configured, so the
+  // only thing preventing a send is the switch. The transport records any provider call.
+  const productionLike = () => {
+    const transport = h.fakeTransport();
+    const sms = createSmsFromEnv({ ...h.env, FAST2SMS_API_KEY: FAKE_SMS_KEY }, { pool, logger: h.silent, transport });
+    return { transport, sms, app: h.makeApp(pool, { sms }) };
+  };
+
+  test('both public paths save the enquiry with every field; outbox skipped/sms_disabled; provider never called', async () => {
+    const { transport, sms, app } = productionLike();
+    expect(sms.enabled).toBe(false);
+    const a = await h.request(app).post('/api/contact').send(F1({ mobile: '9555500101' }));
+    const b = await h.request(app).post('/api/v1/enquiries').send(F2({ mobile: '9555500102' }));
+    expect([a.status, b.status]).toEqual([201, 201]);
+    await sms.drain();
+    await sms.sweep();
+    const [[saved]] = await pool.query(
+      `SELECT e.full_name, e.mobile, e.email, e.message, b.slug AS business, s.code AS status
+       FROM enquiries e LEFT JOIN businesses b ON b.id = e.business_id JOIN enquiry_statuses s ON s.id = e.status_id
+       WHERE e.public_id = ?`,
+      [a.body.data.id],
+    );
+    expect(saved).toEqual({ full_name: 'Asha Patil', mobile: '9555500101', email: 'asha@example.com', message: 'Need a home loan', business: 'loans', status: 'new' });
+    for (const res of [a, b]) {
+      expect(await outbox(res.body.data.id)).toEqual([
+        expect.objectContaining({ trigger_type: 'submission', status: 'skipped', status_reason: 'sms_disabled', attempted_at: null, provider_request_id: null }),
+      ]);
+    }
+    expect(transport.calls).toHaveLength(0);
+  });
+
+  test('a pending row queued before the switch is never sent: the sweeper marks it skipped/sms_disabled', async () => {
+    const { transport, sms } = productionLike();
+    const publicId = await h.insertEnquiry(pool, { business: 'loans', mobile: '9555500103', name: 'Queued Before' });
+    const [[{ id: enquiryId }]] = await pool.query('SELECT id FROM enquiries WHERE public_id = ?', [publicId]);
+    await pool.query("INSERT INTO sms_notifications (enquiry_id, trigger_type, status) VALUES (?, 'submission', 'pending')", [enquiryId]);
+    await sms.sweep();
+    expect(await outbox(publicId)).toEqual([expect.objectContaining({ status: 'skipped', status_reason: 'sms_disabled', attempted_at: null })]);
+    expect(transport.calls).toHaveLength(0);
+  });
+});
+
 describe('SMS on submission (§4.4, §4.10, BL5, BL6)', () => {
   test('no FAST2SMS_API_KEY → outbox row skipped/no_api_key, nothing sent (BL6)', async () => {
     const res = await post('/api/contact', F1());

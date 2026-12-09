@@ -16,7 +16,7 @@ const SWEEP_BATCH = 50;
  * - No automatic retry of failed rows (AS7). Failures never touch the enquiry or its response.
  * - Logs carry ids and reason codes only: never the mobile, name, message or API key.
  */
-function createSmsService({ pool, logger, client, lockWaitSeconds = LOCK_WAIT_SECONDS }) {
+function createSmsService({ pool, logger, client, lockWaitSeconds = LOCK_WAIT_SECONDS, skipReason = 'no_api_key' }) {
   const inflight = new Set();
   const cap = SECURITY.sms.maxAttemptsPerMobilePer24h;
 
@@ -48,7 +48,7 @@ function createSmsService({ pool, logger, client, lockWaitSeconds = LOCK_WAIT_SE
   async function dispatch(id) {
     if (!(await repo.claim(pool, id))) return 'not_claimed';
     if (!client) {
-      await repo.finish(pool, id, { status: 'skipped', reason: 'no_api_key' });
+      await repo.finish(pool, id, { status: 'skipped', reason: skipReason });
       return 'skipped';
     }
     const row = await repo.findForSend(pool, id);
@@ -95,11 +95,15 @@ function createSmsService({ pool, logger, client, lockWaitSeconds = LOCK_WAIT_SE
     while (inflight.size) await Promise.allSettled([...inflight]);
   }
 
-  return { enabled: Boolean(client), dispatch, dispatchSoon, sweep, drain };
+  return { enabled: Boolean(client), skipReason: client ? null : skipReason, dispatch, dispatchSoon, sweep, drain };
 }
 
-/** Builds the service from configuration. No key → no client → every SMS is recorded as skipped. */
-function createSmsFromEnv(env, { pool, logger, transport }) {
+/**
+ * Builds the service from configuration. SMS switched off (SECURITY.sms.sendingEnabled) or no
+ * key → no client → nothing can be sent and every SMS is recorded as skipped.
+ */
+function createSmsFromEnv(env, { pool, logger, transport, sendingEnabled = SECURITY.sms.sendingEnabled }) {
+  if (!sendingEnabled) return createSmsService({ pool, logger, client: null, skipReason: 'sms_disabled' });
   const client = env.FAST2SMS_API_KEY ? createFast2SmsClient({ apiKey: env.FAST2SMS_API_KEY, transport }) : null;
   return createSmsService({ pool, logger, client });
 }

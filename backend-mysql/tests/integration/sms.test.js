@@ -343,6 +343,20 @@ describe('manual SMS retry POST /enquiries/:id/sms/retry (§4.10, AS7)', () => {
     expect((await retry(app, s.super, deleted)).status).toBe(404);
   });
 
+  test('SMS switched off in code (even with a key) → 409 SMS_DISABLED, no row added, provider never called', async () => {
+    const { createSmsFromEnv } = require('../../src/modules/sms/service');
+    const offTransport = h.fakeTransport();
+    const off = createSmsFromEnv({ ...h.env, FAST2SMS_API_KEY: FAKE_SMS_KEY }, { pool, logger, transport: offTransport });
+    const e = await newEnquiry();
+    await insertSms(e, { status: 'failed', reason: 'provider_error' });
+    const res = await retry(h.makeApp(pool, { sms: off }), s.loans, e);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('SMS_DISABLED');
+    await off.drain();
+    expect(await smsRows(e)).toHaveLength(1);
+    expect(offTransport.calls).toHaveLength(0);
+  });
+
   test('key not configured → 409 SMS_DISABLED', async () => {
     const e = await newEnquiry();
     await insertSms(e, { status: 'failed', reason: 'provider_error' });

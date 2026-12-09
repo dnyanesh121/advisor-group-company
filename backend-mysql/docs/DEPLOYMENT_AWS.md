@@ -247,7 +247,7 @@ should stay off unless a re-render-and-restart step is built. Proposed: manual r
 | `SESSION_COOKIE_NAME` | default `__Host-fa_admin_sid` | Verified requirement (`__Host-` prefix) |
 | `CORS_PUBLIC_ORIGINS` | exact website origins, `https://` only, comma-separated | **Decision E4** (required; the API will not start without it) |
 | `CORS_ADMIN_ORIGINS` | empty (no admin web UI exists) | Verified current state |
-| `FAST2SMS_API_KEY` | production key, or empty to record every SMS as `skipped/no_api_key` | **Decision E7/E10** |
+| `FAST2SMS_API_KEY` | production key, or empty to record every SMS as `skipped/no_api_key`. Ignored while SMS is switched off in code (`SECURITY.sms.sendingEnabled = false`): every SMS is then recorded as `skipped/sms_disabled` | **Decision E7/E10** |
 
 ### 3.4 Environment file format (Proposed)
 
