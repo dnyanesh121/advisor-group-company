@@ -323,14 +323,14 @@ $body | curl.exe -i http://localhost:5000/api/contact -H "Content-Type: applicat
 
 Run the frontend's Vite dev server (`http://localhost:5173`) alongside the API:
 
-* **Form 2 (`Getintouch.jsx`)** reads `VITE_API_URL`. Put
-  `VITE_API_URL=http://localhost:5000` in `frontend/.env.local` (git-ignored), then
+* **Both forms** (`Contactus.jsx` and `ContactUs/Getintouch.jsx`) read `VITE_API_URL`.
+  Put `VITE_API_URL=http://localhost:5000` in `frontend/.env.local` (git-ignored), then
   start Vite. Submissions reach your local API.
-* **Form 1 (`Contactus.jsx`)** currently has the Render URL hard-coded, so in a browser
-  it always posts to the **live** backend, never to your local API. Test it locally with
-  the curl example above (same payload). Making it read `VITE_API_URL` is a separate,
-  pending frontend change (L4); until then, do not submit test data through form 1 in a
-  browser.
+* Without `VITE_API_URL` (or with an invalid value), enquiry submissions **fail with a
+  configuration error**. In development the form shows "Enquiry API is not configured: set
+  VITE_API_URL (for example in frontend/.env.local) and restart Vite." There is **no
+  fallback** to the live Render backend (`frontend/src/lib/enquiryApi.js`). Restart Vite
+  after changing the variable.
 
 ## 9. Admin API: login, CSRF and examples
 

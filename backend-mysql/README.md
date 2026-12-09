@@ -92,6 +92,20 @@ npm run dev                 # or npm start; stop with Ctrl+C
 bash scripts/local-enquiry-examples.sh   # one enquiry per website form, local API only
 ```
 
+## AWS deployment (planned)
+
+**[docs/DEPLOYMENT_AWS.md](docs/DEPLOYMENT_AWS.md)**: the proposed EC2 + private RDS MySQL
+8.4 setup, database accounts, secrets, nginx and `TRUST_PROXY`, systemd, backups,
+deployment and migration runbook, rollback, monitoring, checklist and the open decisions.
+It is a plan for review: no AWS resources exist yet.
+
+**Database status:**
+- **Current, temporary database:** TiDB Cloud; see [docs/database/TIDB-PRODUCTION.md](docs/database/TIDB-PRODUCTION.md).
+- **Intended future production database:** Amazon RDS for MySQL 8.4, with the API on AWS EC2.
+- **Moving from TiDB Cloud to RDS** needs a separately tested and approved data and schema migration (DEPLOYMENT_AWS.md, section 7.8). It has not happened.
+
+Database design and ER diagram: [docs/database/DATABASE-DESIGN.md](docs/database/DATABASE-DESIGN.md).
+
 ## Process lifecycle
 
 SIGTERM or SIGINT starts a graceful shutdown: stop the background jobs, stop accepting
