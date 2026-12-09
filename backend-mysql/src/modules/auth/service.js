@@ -47,9 +47,12 @@ async function login(pool, { email, password: plain, ip, userAgent, requestId })
   }
 
   if (flag(user.locked)) {
+    // Same response and the same password-hash work as an unknown account, so a locked account
+    // cannot be told apart from a non-existent one. The real reason is kept in the audit log.
+    await password.verifyDummy(plain);
     await recordAttempt(pool, { email, ip, succeeded: false });
     await recordAudit(pool, { ...ctx, adminId: user.id, action: 'auth.login_failed', entityType: 'admin_user', entityId: user.public_id, changes: { reason: 'locked' } });
-    throw new AppError(423, 'ACCOUNT_LOCKED', 'Account temporarily locked. Try again later.');
+    throw INVALID();
   }
 
   const ok = await password.verifyPassword(user.password_hash, plain);

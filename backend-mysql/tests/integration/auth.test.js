@@ -83,20 +83,50 @@ describe('login', () => {
     expect(res.body.message).toBe('Validation failed');
   });
 
-  test('lockout after 5 failures for 15 minutes → 423, audited; unlocks after expiry', async () => {
+  test('a locked account and an unknown account get identical login responses (no enumeration)', async () => {
+    await h.createUser(pool, { email: 'enum-lock@test.local', name: 'Enum Lock', role: 'admin', businesses: ['loans'] });
+    await h.createUser(pool, { email: 'enum-wrong@test.local', name: 'Enum Wrong', role: 'admin', businesses: ['loans'] });
+    const a = h.makeApp(pool);
+    for (let i = 1; i <= 5; i++) {
+      await h.request(a).post(`${h.ADMIN}/auth/login`).send({ email: 'enum-lock@test.local', password: f.WRONG_PW });
+    }
+    const strip = (res) => {
+      const { requestId, ...body } = res.body;
+      expect(requestId).toEqual(expect.any(String));
+      return { status: res.status, body, type: res.headers['content-type'], cookie: res.headers['set-cookie'] };
+    };
+    const cases = [
+      ['locked, right password', { email: 'enum-lock@test.local', password: h.PW }],
+      ['locked, wrong password', { email: 'enum-lock@test.local', password: f.WRONG_PW }],
+      ['unknown account', { email: 'nobody-here@test.local', password: h.PW }],
+      ['existing account, wrong password', { email: 'enum-wrong@test.local', password: f.WRONG_PW }],
+    ];
+    const seen = [];
+    for (const [, body] of cases) seen.push(strip(await h.request(a).post(`${h.ADMIN}/auth/login`).send(body)));
+    for (const r of seen) expect(r).toEqual(seen[0]);
+    expect(seen[0]).toMatchObject({ status: 401, body: { success: false, code: 'INVALID_CREDENTIALS' } });
+  });
+
+  test('lockout after 5 failures for 15 minutes → 401 like any failure, audited; unlocks after expiry', async () => {
     const a = h.makeApp(pool);
     for (let i = 1; i <= 5; i++) {
       const res = await h.request(a).post(`${h.ADMIN}/auth/login`).send({ email: 'lock@test.local', password: f.WRONG_PW });
       expect(res.status).toBe(401);
     }
     const locked = await h.request(a).post(`${h.ADMIN}/auth/login`).send({ email: 'lock@test.local', password: h.PW });
-    expect(locked.status).toBe(423);
+    expect(locked.status).toBe(401);
+    expect(locked.body.code).toBe('INVALID_CREDENTIALS');
+    expect(locked.headers['set-cookie']).toBeUndefined();
+    const [[lockUser]] = await pool.query("SELECT public_id FROM admin_users WHERE email = 'lock@test.local'");
+    const lockedAudit = (await h.auditRows(pool, 'auth.login_failed', lockUser.public_id))
+      .filter((r) => (typeof r.changes === 'string' ? JSON.parse(r.changes) : r.changes).reason === 'locked');
+    expect(lockedAudit.length).toBe(1);
     const [[u]] = await pool.query(
       "SELECT TIMESTAMPDIFF(SECOND, NOW(3), locked_until) AS secs, failed_login_count FROM admin_users WHERE email = 'lock@test.local'",
     );
     expect(Number(u.secs)).toBeGreaterThan(890);
     expect(Number(u.secs)).toBeLessThanOrEqual(900);
-    expect((await h.auditRows(pool, 'auth.locked')).length).toBe(1);
+    expect((await h.auditRows(pool, 'auth.locked', lockUser.public_id)).length).toBe(1);
     await pool.query("UPDATE admin_users SET locked_until = NOW(3) - INTERVAL 1 SECOND WHERE email = 'lock@test.local'");
     const ok = await h.request(a).post(`${h.ADMIN}/auth/login`).send({ email: 'lock@test.local', password: h.PW });
     expect(ok.status).toBe(200);
