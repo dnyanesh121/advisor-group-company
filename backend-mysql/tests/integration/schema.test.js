@@ -17,7 +17,7 @@ const ER_CHECK_CONSTRAINT_VIOLATED = 'ER_CHECK_CONSTRAINT_VIOLATED';
 const uuid = () => require('node:crypto').randomUUID();
 
 async function insertEnquiry(overrides = {}) {
-  const row = { public_id: uuid(), full_name: 'Test Person', mobile: '9876543210', ...overrides };
+  const row = { public_id: uuid(), full_name: 'Test Person', mobile: '9876543210', email: 'visitor@example.com', message: 'Please call me back.', ...overrides };
   const cols = Object.keys(row);
   const [res] = await pool.query(
     `INSERT INTO enquiries (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
@@ -181,19 +181,20 @@ describe('migrations are reversible in development', () => {
   };
 
   test('drop_legacy_mongo_id: down restores the column and key, up drops them, and up refuses to drop held values', async () => {
+    const name = '20261206000001_drop_legacy_mongo_id.js';
     expect(await legacyColumn()).toBeNull();
     const [completed] = await knex.migrate.list();
-    expect(completed[completed.length - 1].name).toBe('20261206000001_drop_legacy_mongo_id.js');
+    expect(completed.map((m) => m.name)).toContain(name);
 
-    await knex.migrate.down();
+    await knex.migrate.down({ name });
     expect(await legacyColumn()).toEqual({ type: 'char(24)', nullable: 'YES', uniqueKey: 1 });
 
     const id = await insertEnquiry({ legacy_mongo_id: 'b'.repeat(24) });
-    await expect(knex.migrate.up()).rejects.toThrow('Refusing to drop enquiries.legacy_mongo_id');
+    await expect(knex.migrate.up({ name })).rejects.toThrow('Refusing to drop enquiries.legacy_mongo_id');
     expect(await legacyColumn()).not.toBeNull(); // nothing dropped
 
     await pool.query('UPDATE enquiries SET legacy_mongo_id = NULL WHERE id = ?', [id]);
-    await knex.migrate.up();
+    await knex.migrate.up({ name });
     expect(await legacyColumn()).toBeNull();
     const [, pending] = await knex.migrate.list();
     expect(pending).toEqual([]);

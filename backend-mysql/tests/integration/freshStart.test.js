@@ -39,6 +39,7 @@ describe('fresh MySQL start', () => {
       '20261205000001_initial_schema.js',
       '20261205000002_reference_data.js',
       '20261206000001_drop_legacy_mongo_id.js',
+      '20261207000001_enquiry_required_fields_audit_indexes.js',
     ]);
     const [[{ n }]] = await pool.query(
       "SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'enquiries' AND COLUMN_NAME = 'legacy_mongo_id'",

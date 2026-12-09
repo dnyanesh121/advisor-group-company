@@ -9,6 +9,8 @@
  *       is lost silently; otherwise drops the unique key and the column.
  * down(): restores an empty, nullable CHAR(24) legacy_mongo_id column (after `message`) and
  *         its unique key uk_enquiries_legacy_mongo_id, as the initial schema defined them.
+ *         Two statements: TiDB cannot add a column and an index on that new column in one
+ *         ALTER TABLE ("column does not exist"); MySQL accepts either form.
  */
 
 exports.up = async function up(knex) {
@@ -20,7 +22,6 @@ exports.up = async function up(knex) {
 };
 
 exports.down = async function down(knex) {
-  await knex.raw(
-    'ALTER TABLE enquiries ADD COLUMN legacy_mongo_id CHAR(24) NULL AFTER message, ADD UNIQUE KEY uk_enquiries_legacy_mongo_id (legacy_mongo_id)',
-  );
+  await knex.raw('ALTER TABLE enquiries ADD COLUMN legacy_mongo_id CHAR(24) NULL AFTER message');
+  await knex.raw('ALTER TABLE enquiries ADD UNIQUE KEY uk_enquiries_legacy_mongo_id (legacy_mongo_id)');
 };

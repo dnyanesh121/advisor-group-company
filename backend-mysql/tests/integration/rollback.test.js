@@ -16,6 +16,7 @@ const { resetTestDatabase } = require('./resetDb');
 
 const ROOT = path.join(__dirname, '..', '..');
 const DROP_LEGACY = '20261206000001_drop_legacy_mongo_id.js';
+const REQUIRED_FIELDS = '20261207000001_enquiry_required_fields_audit_indexes.js';
 const env = loadEnv();
 const asProduction = { ...env, NODE_ENV: 'production' };
 let knex;
@@ -73,11 +74,12 @@ afterAll(async () => {
 describe('guarded rollback (src/db/rollback.js) on the test database', () => {
   jest.setTimeout(30_000);
 
-  test('fresh database: all three migrations are batch 1', async () => {
+  test('fresh database: all four migrations are batch 1', async () => {
     expect(await applied()).toEqual([
       `1:${INITIAL_SCHEMA_MIGRATION}`,
       '1:20261205000002_reference_data.js',
       `1:${DROP_LEGACY}`,
+      `1:${REQUIRED_FIELDS}`,
     ]);
   });
 
@@ -110,7 +112,7 @@ describe('guarded rollback (src/db/rollback.js) on the test database', () => {
 
     const code = await runRollback({ env: asProduction, argv: [`${CONFIRM_FLAG}=${env.DB_NAME}`], createKnex, log: silent });
     expect(code).toBe(EXIT.OK);
-    expect(await applied()).toEqual([`1:${INITIAL_SCHEMA_MIGRATION}`, '1:20261205000002_reference_data.js']);
+    expect(await applied()).toEqual([`1:${INITIAL_SCHEMA_MIGRATION}`, '1:20261205000002_reference_data.js', `1:${REQUIRED_FIELDS}`]);
     expect(await hasLegacyColumn()).toBe(true); // down() of the drop migration restored the column
   });
 
@@ -122,7 +124,7 @@ describe('guarded rollback (src/db/rollback.js) on the test database', () => {
 
   test('development rolls back one batch at a time, without confirmation', async () => {
     expect(await runRollback({ env, createKnex, log: silent })).toBe(EXIT.OK); // batch 2 only
-    expect(await applied()).toEqual([`1:${INITIAL_SCHEMA_MIGRATION}`, '1:20261205000002_reference_data.js']);
+    expect(await applied()).toEqual([`1:${INITIAL_SCHEMA_MIGRATION}`, '1:20261205000002_reference_data.js', `1:${REQUIRED_FIELDS}`]);
     expect(await runRollback({ env, createKnex, log: silent })).toBe(EXIT.OK); // batch 1
     expect(await applied()).toEqual([]);
     const [tables] = await knex.raw("SHOW TABLES LIKE 'enquiries'");

@@ -101,7 +101,7 @@ describe('CSV export GET /enquiries/export (§4.12, AS12)', () => {
     const rows = parseCsv((await download(s.super)).body.toString('utf8').slice(1));
     const byId = Object.fromEntries(rows.slice(1).map((r) => [r[0], r]));
     expect(byId[e.loans]).toEqual([
-      e.loans, '2026-12-01T10:00:00.000Z', 'Loans', 'new', 'Loan Seeker', '9000000001', '', 'Home loan', '', 'Loans Admin', 'failed (provider_error)',
+      e.loans, '2026-12-01T10:00:00.000Z', 'Loans', 'new', 'Loan Seeker', '9000000001', 'visitor@example.com', 'Home loan', 'Please call me back.', 'Loans Admin', 'failed (provider_error)',
     ]);
     expect(byId[e.unassigned][2]).toBe('Unassigned');
     expect(byId[e.unassigned][10]).toBe('');
@@ -170,8 +170,8 @@ describe('CSV export GET /enquiries/export (§4.12, AS12)', () => {
   test('large exports stream in batches with the correct row count', async () => {
     const [[b]] = await pool.query("SELECT id FROM businesses WHERE slug = 'web-digital'");
     const values = [];
-    for (let i = 0; i < 1203; i += 1) values.push([require('node:crypto').randomUUID(), b.id, `Bulk ${i}`, '9111111111']);
-    await pool.query('INSERT INTO enquiries (public_id, business_id, full_name, mobile) VALUES ?', [values]);
+    for (let i = 0; i < 1203; i += 1) values.push([require('node:crypto').randomUUID(), b.id, `Bulk ${i}`, '9111111111', `bulk${i}@example.com`, 'Bulk message']);
+    await pool.query('INSERT INTO enquiries (public_id, business_id, full_name, mobile, email, message) VALUES ?', [values]);
     const fresh = h.makeApp(pool);
     const res = await download(s.super, '?business=web-digital', fresh);
     const rows = parseCsv(res.body.toString('utf8').slice(1));

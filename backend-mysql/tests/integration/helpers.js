@@ -76,7 +76,11 @@ async function login(pool, email, password = PW) {
   return sessionFrom(res);
 }
 
-async function insertEnquiry(pool, { business = null, deleted = false, name = 'Test Person', mobile = '9876543210', subject = null, message = null } = {}) {
+// email and message are NOT NULL (migration 20261207000001), as the public API requires both.
+async function insertEnquiry(pool, {
+  business = null, deleted = false, name = 'Test Person', mobile = '9876543210',
+  email = 'visitor@example.com', subject = null, message = 'Please call me back.',
+} = {}) {
   let businessId = null;
   if (business) {
     const [[b]] = await pool.query('SELECT id FROM businesses WHERE slug = ?', [business]);
@@ -84,9 +88,9 @@ async function insertEnquiry(pool, { business = null, deleted = false, name = 'T
   }
   const publicId = randomUUID();
   await pool.query(
-    `INSERT INTO enquiries (public_id, business_id, full_name, mobile, subject, message, deleted_at)
-     VALUES (?, ?, ?, ?, ?, ?, ${deleted ? 'NOW(3)' : 'NULL'})`,
-    [publicId, businessId, name, mobile, subject, message],
+    `INSERT INTO enquiries (public_id, business_id, full_name, mobile, email, subject, message, deleted_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ${deleted ? 'NOW(3)' : 'NULL'})`,
+    [publicId, businessId, name, mobile, email, subject, message],
   );
   return publicId;
 }
