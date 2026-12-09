@@ -46,12 +46,29 @@ test('400: field errors are passed through for inline display (known fields only
 });
 
 test('429, 403, 413, 5xx, timeout and network errors map to safe messages', async () => {
-  const msg = 'Too many enquiries from your network. Please try again in a few minutes or call 1800-890-9195.';
-  assert.equal((await client(fake(() => ({ status: 429, data: { message: msg } }))).submitEnquiry(BODY)).message, msg);
+  assert.equal((await client(fake(() => ({ status: 429, data: {} }))).submitEnquiry(BODY)).message, MESSAGES.rateLimit);
   assert.equal((await client(fake(() => ({ status: 403, data: {} }))).submitEnquiry(BODY)).message, MESSAGES.forbidden);
   assert.equal((await client(fake(() => ({ status: 413, data: {} }))).submitEnquiry(BODY)).message, MESSAGES.tooLarge);
   assert.equal((await client(fake(() => ({ status: 500, data: { message: 'Internal server error' } }))).submitEnquiry(BODY)).message, MESSAGES.server);
   const throwing = (code) => ({ post: async () => { throw Object.assign(new Error('x'), { code }); } });
   assert.equal((await client(throwing('ECONNABORTED')).submitEnquiry(BODY)).kind, 'timeout');
   assert.equal((await client(throwing('ERR_NETWORK')).submitEnquiry(BODY)).kind, 'network');
+});
+
+test('429: the fixed rate-limit message is always shown; the server message is ignored (8.3)', async () => {
+  for (const data of [
+    { message: '<img src=x onerror=alert(1)>' },
+    { message: 'Call 0000000000 now to unlock your account' },
+    { message: 'Too many requests' },
+    { message: 42 },
+    {},
+    null,
+    'plain text body',
+  ]) {
+    const r = await client(fake(() => ({ status: 429, data }))).submitEnquiry(BODY);
+    assert.equal(r.ok, false);
+    assert.equal(r.kind, 'rate_limit');
+    assert.equal(r.message, MESSAGES.rateLimit);
+    assert.deepEqual(r.fieldErrors, []);
+  }
 });

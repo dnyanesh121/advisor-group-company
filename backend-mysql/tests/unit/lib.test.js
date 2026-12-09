@@ -2,7 +2,7 @@
 
 const { parseCookies } = require('../../src/lib/cookies');
 const { escapeLike, withTransaction, flag } = require('../../src/lib/db');
-const { validate, z } = require('../../src/lib/validation');
+const { validate, z, UNKNOWN_FIELD_MESSAGE } = require('../../src/lib/validation');
 const { safeEqual } = require('../../src/middlewares/session');
 
 describe('cookies', () => {
@@ -49,6 +49,30 @@ describe('validate middleware', () => {
     const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
     mw({ body: {} }, res, jest.fn());
     expect(res.json.mock.calls[0][0].errors[0]).toEqual({ field: '(body)', message: 'nope' });
+  });
+
+  test('unknown keys (root and nested) get a fixed message; the key names are never echoed (8.1)', () => {
+    const schema = z.object({ a: z.object({ b: z.string() }).strict() }).strict();
+    const mw = validate({ body: schema });
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+    mw({ id: 'r', body: { a: { b: 'ok', '"><img src=x onerror=alert(1)>': 1 }, '<script>x</script>': 2 } }, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(400);
+    const body = res.json.mock.calls[0][0];
+    expect(body.errors).toEqual([
+      { field: 'a', message: UNKNOWN_FIELD_MESSAGE },
+      { field: '(body)', message: UNKNOWN_FIELD_MESSAGE },
+    ]);
+    expect(UNKNOWN_FIELD_MESSAGE).toBe('Unknown field');
+    expect(JSON.stringify(body)).not.toMatch(/script|onerror|img/);
+  });
+
+  test('other validation messages are unchanged', () => {
+    const mw = validate({ body: z.object({ a: z.string() }).strict() });
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    mw({ id: 'r', body: { a: 5 } }, res, jest.fn());
+    expect(res.json.mock.calls[0][0].errors[0].message).not.toBe(UNKNOWN_FIELD_MESSAGE);
   });
 });
 

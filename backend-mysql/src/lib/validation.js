@@ -2,12 +2,21 @@
 
 const { z } = require('zod');
 
+/**
+ * Fixed message for unexpected fields. zod's own message ("Unrecognized key: ...") repeats
+ * the client-supplied key names, so they are never sent back (security hardening 8.1).
+ */
+const UNKNOWN_FIELD_MESSAGE = 'Unknown field';
+
 /** 400 body per design §4.8: { success:false, message:"Validation failed", errors:[{field,message}] } */
 function validationErrorBody(issues, requestId) {
   return {
     success: false,
     message: 'Validation failed',
-    errors: issues.map((i) => ({ field: i.path.join('.') || '(body)', message: i.message })),
+    errors: issues.map((i) => ({
+      field: i.path.join('.') || '(body)',
+      message: i.code === 'unrecognized_keys' ? UNKNOWN_FIELD_MESSAGE : i.message,
+    })),
     requestId,
   };
 }
@@ -50,4 +59,4 @@ const pagination = {
 };
 const isoDate = z.iso.datetime({ offset: true }).or(z.iso.date());
 
-module.exports = { validate, validationErrorBody, z, uuid, slug, email, personName, pagination, isoDate };
+module.exports = { validate, validationErrorBody, UNKNOWN_FIELD_MESSAGE, z, uuid, slug, email, personName, pagination, isoDate };
