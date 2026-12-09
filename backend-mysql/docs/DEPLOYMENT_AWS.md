@@ -75,7 +75,7 @@ The diagram shows the **target** only:
 | Listens on `HOST:PORT`. With `NODE_ENV=production` and no `HOST`, it binds `127.0.0.1`, so only a proxy on the same machine can reach it. `PORT` defaults to `5000`. | `src/config/env.js` (transform), `src/server.js` |
 | Refuses to start in production unless `DB_SSL=true`, the session cookie name starts with `__Host-`, `CORS_PUBLIC_ORIGINS` holds at least one exact `https://` origin, and `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` is false. Errors name the variables, never their values. | `src/config/env.js` |
 | Never reads a `.env` file when `NODE_ENV=production`; configuration must come from the process environment. | `src/config/env.js` (`loadLocalEnvFile`) |
-| Database TLS: server certificate verified (`rejectUnauthorized: true`), TLS 1.2 minimum, CA from `DB_SSL_CA` (PEM text or a file path). Every connection sets strict SQL mode and UTC. | `src/config/database.js` |
+| Database TLS: server certificate chain and hostname verified (`rejectUnauthorized: true`, `verifyIdentity: true`), TLS 1.2 minimum, CA from `DB_SSL_CA` (PEM text or a file path). Every connection sets strict SQL mode and UTC. | `src/config/database.js` |
 | Checks the database (`SELECT 1`) at start and exits 1 if it is unreachable. | `src/server.js` |
 | `GET /health` returns `200 {"status":"ok","db":"ok"}`, or `503 {"status":"error","db":"unavailable"}` without error details. | `src/app.js` |
 | Admin sessions are stored in the database (`admin_sessions`); a restart does not log admins out. | `src/modules/auth/sessions.js`, initial schema |
@@ -179,7 +179,8 @@ the VPC's address range) is possible; **Decision AWS-1** (network layout) first.
   root, mode `0644`.
 * Set `DB_SSL=true`, `DB_SSL_CA=/etc/fa-api/rds-ca.pem`.
 * Set `DB_HOST` to the RDS **endpoint hostname**, never an IP address: the certificate
-  check matches the hostname (Verified: `rejectUnauthorized: true`).
+  check matches the hostname (Verified: `rejectUnauthorized: true` and `verifyIdentity: true`
+  in `src/config/database.js`; an IP address or a name not on the certificate is refused).
 * Note the CA's expiry date in the runbook's calendar (AWS rotates RDS CAs).
 
 ---

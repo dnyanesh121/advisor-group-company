@@ -1,0 +1,102 @@
+// Netlify security headers (public/_headers). Run with `npm test`.
+// Checks that the headers exist, that the Content-Security-Policy stays strict, and that every
+// external origin the site really uses (fonts, the map embed, the enquiry API) is still allowed,
+// so a tightened policy can never silently break the site.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const API_ORIGIN = 'https://advisor-group-mysql-api.onrender.com';
+
+/** Parses Netlify's _headers format into { path: { header: value } }. */
+function parseHeaders(text) {
+  const rules = {};
+  let current = null;
+  for (const raw of text.split('\n')) {
+    if (!raw.trim() || raw.trim().startsWith('#')) continue;
+    if (!/^\s/.test(raw)) {
+      current = raw.trim();
+      rules[current] = {};
+      continue;
+    }
+    const idx = raw.indexOf(':');
+    assert.ok(current && idx > 0, `header line outside a path block: ${raw}`);
+    rules[current][raw.slice(0, idx).trim().toLowerCase()] = raw.slice(idx + 1).trim();
+  }
+  return rules;
+}
+
+function parseCsp(value) {
+  const directives = {};
+  for (const part of value.split(';').map((p) => p.trim()).filter(Boolean)) {
+    const [name, ...sources] = part.split(/\s+/);
+    directives[name] = sources;
+  }
+  return directives;
+}
+
+function sourceFiles(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    return statSync(p).isDirectory() ? sourceFiles(p) : /\.(jsx?|css)$/.test(name) ? [p] : [];
+  });
+}
+
+const rules = parseHeaders(readFileSync(join(root, 'public', '_headers'), 'utf8'));
+const all = rules['/*'] || {};
+const csp = parseCsp(all['content-security-policy'] || '');
+const src = sourceFiles(join(root, 'src')).map((f) => readFileSync(f, 'utf8')).join('\n');
+
+test('_headers applies one header block to every path', () => {
+  assert.deepEqual(Object.keys(rules), ['/*']);
+});
+
+test('baseline security headers are set', () => {
+  assert.equal(all['x-frame-options'], 'DENY');
+  assert.equal(all['x-content-type-options'], 'nosniff');
+  assert.equal(all['referrer-policy'], 'strict-origin-when-cross-origin');
+  assert.equal(all['cross-origin-opener-policy'], 'same-origin');
+  assert.match(all['strict-transport-security'], /^max-age=31536000$/);
+  for (const feature of ['camera', 'microphone', 'geolocation', 'payment']) {
+    assert.match(all['permissions-policy'], new RegExp(`\\b${feature}=\\(\\)`));
+  }
+});
+
+test('CSP is strict: no inline or eval script, no plugins, no framing, no base or form hijack', () => {
+  assert.deepEqual(csp['default-src'], ["'self'"]);
+  assert.deepEqual(csp['script-src'], ["'self'"]);
+  assert.deepEqual(csp['object-src'], ["'none'"]);
+  assert.deepEqual(csp['frame-ancestors'], ["'none'"]);
+  assert.deepEqual(csp['base-uri'], ["'self'"]);
+  assert.deepEqual(csp['form-action'], ["'self'"]);
+  assert.ok('upgrade-insecure-requests' in csp);
+  const everySource = Object.values(csp).flat();
+  for (const unsafe of ["'unsafe-inline'", "'unsafe-eval'", '*', 'http:', 'https:']) {
+    assert.ok(!everySource.includes(unsafe), `CSP must not allow ${unsafe}`);
+  }
+});
+
+test('CSP allows every Google Fonts stylesheet the CSS imports, and the font files', () => {
+  const imports = [...src.matchAll(/@import\s+url\(\s*['"]?(https:\/\/[^/'")]+)/g)].map((m) => m[1]);
+  assert.ok(imports.length > 0, 'expected the Google Fonts @import');
+  for (const origin of new Set(imports)) assert.ok(csp['style-src'].includes(origin), `style-src lacks ${origin}`);
+  assert.ok(csp['font-src'].includes('https://fonts.gstatic.com'));
+});
+
+test('CSP allows the Google Maps embed on the Contact Us page (and its redirect host)', () => {
+  const maps = [...src.matchAll(/["'](https:\/\/[^/"']+)\/maps\?[^"']*output=embed/g)].map((m) => m[1]);
+  assert.ok(maps.length > 0, 'expected the Google Maps embed URL');
+  for (const origin of new Set(maps)) assert.ok(csp['frame-src'].includes(origin), `frame-src lacks ${origin}`);
+  assert.ok(csp['frame-src'].includes('https://www.google.com'));
+});
+
+test('CSP lets the enquiry forms reach the production API, and nothing else cross-origin', () => {
+  assert.deepEqual(csp['connect-src'], ["'self'", API_ORIGIN]);
+});
+
+test('the SPA fallback in _redirects is unchanged', () => {
+  assert.equal(readFileSync(join(root, 'public', '_redirects'), 'utf8').trim(), '/*    /index.html   200');
+});

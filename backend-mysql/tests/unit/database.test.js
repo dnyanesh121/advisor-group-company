@@ -34,9 +34,14 @@ describe('database configuration', () => {
     expect(connectionOptions({ ...env, DB_ALLOW_PUBLIC_KEY_RETRIEVAL: true }).allowPublicKeyRetrieval).toBe(true);
   });
 
-  test('TLS verifies the server certificate when enabled', () => {
+  test('TLS verifies the server certificate and its hostname when enabled', () => {
     const o = connectionOptions({ ...env, DB_SSL: true });
-    expect(o.ssl).toEqual({ rejectUnauthorized: true, minVersion: 'TLSv1.2' });
+    expect(o.ssl).toEqual({ rejectUnauthorized: true, verifyIdentity: true, minVersion: 'TLSv1.2' });
+  });
+
+  test('TLS hostname verification is never dropped when a CA is supplied', () => {
+    const o = connectionOptions({ ...env, DB_SSL: true, DB_SSL_CA: PEM });
+    expect(o.ssl).toMatchObject({ rejectUnauthorized: true, verifyIdentity: true, ca: PEM });
   });
 
   test('CA may be inline PEM or a file path', () => {

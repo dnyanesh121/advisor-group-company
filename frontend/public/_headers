@@ -1,0 +1,17 @@
+# Netlify response headers for every page and asset (copied to dist/ by Vite).
+# Keep in step with tests/securityHeaders.test.js. If the enquiry API moves (VITE_API_URL),
+# change connect-src below in the same release, or the contact forms cannot send.
+#
+# External origins the site uses:
+#   fonts.googleapis.com  Google Fonts stylesheets (@import in the CSS)
+#   fonts.gstatic.com     Google Fonts font files
+#   maps.google.com, www.google.com  Google Maps embed on the Contact Us page (frame)
+#   advisor-group-mysql-api.onrender.com  enquiry API (POST /api/contact)
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self' https://advisor-group-mysql-api.onrender.com; frame-src https://maps.google.com https://www.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'none'; manifest-src 'self'; upgrade-insecure-requests
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), browsing-topics=()
+  Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000

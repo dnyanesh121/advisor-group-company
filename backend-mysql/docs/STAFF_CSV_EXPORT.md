@@ -118,9 +118,10 @@ your new password.
 Notes:
 
 - Hindi, Marathi and other languages, and emoji, show correctly in Excel.
-- A cell that starts with `'` (for example `'-urgent`) was typed that way by the visitor
-  but starts with `=`, `+`, `-` or `@`. The `'` stops Excel from treating it as a
-  formula. This is a safety measure; it is not an error.
+- A cell that starts with `'` (for example `'-urgent`) holds text the visitor typed that
+  starts with `=`, `+`, `-` or `@` (also after leading spaces or line breaks, or as the
+  full-width `＝ ＋ － ＠`). The `'` was added by the export and stops Excel from treating it
+  as a formula. This is a safety measure; it is not an error.
 - **India time in Excel:** if `Created At (UTC)` is in column B, this formula in a new
   column gives the India date and time (format the cell as date and time):
 
@@ -144,8 +145,7 @@ The file contains customers' names, phone numbers, emails and messages.
 
 | Message | What to do |
 |---|---|
-| `Sign-in failed: wrong email or password.` | Check both and try again. |
-| `Your account is temporarily locked...` | Wait 15 minutes, then try again. |
+| `Sign-in failed: wrong email or password...` | Check both and try again. After 5 failed sign-ins the account is locked for 15 minutes and this same message is shown, even for the right password: wait 15 minutes, then try again. |
 | `Your account is not allowed to export enquiries.` | Ask your administrator for export access. |
 | `Your account has no access to '...'` | You asked for a business you cannot see. The message lists your businesses. |
 | `Only a Super Admin can export Unassigned enquiries.` | Ask a Super Admin. |

@@ -148,7 +148,7 @@ function Get-FailureText($ApiError, [string]$Action) {
     switch ($ApiError.Status) {
         0 { return "Could not reach the enquiry API ($Action). Check the address and your internet connection." }
         401 {
-            if ($ApiError.Code -eq 'INVALID_CREDENTIALS') { return 'Sign-in failed: wrong email or password.' }
+            if ($ApiError.Code -eq 'INVALID_CREDENTIALS') { return 'Sign-in failed: wrong email or password. After 5 failed sign-ins the account is locked for 15 minutes.' }
             return 'Your session has ended. Please run the export again.'
         }
         403 {

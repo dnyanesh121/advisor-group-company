@@ -40,7 +40,10 @@ function connectionOptions(env, { readFile } = {}) {
     options.allowPublicKeyRetrieval = true;
   }
   if (env.DB_SSL) {
-    options.ssl = { rejectUnauthorized: true, minVersion: 'TLSv1.2' };
+    // rejectUnauthorized checks the certificate chain; verifyIdentity makes mysql2 also check
+    // that the certificate was issued for DB_HOST (without it mysql2 skips the hostname check).
+    // DB_HOST must therefore be the server's DNS name as it appears on its certificate.
+    options.ssl = { rejectUnauthorized: true, verifyIdentity: true, minVersion: 'TLSv1.2' };
     const ca = resolveCa(env.DB_SSL_CA, readFile);
     if (ca) options.ssl.ca = ca;
   }

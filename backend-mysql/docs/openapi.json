@@ -357,16 +357,6 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
-          },
-          "423": {
-            "description": "Account locked",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           }
         }
       }
