@@ -141,7 +141,74 @@ function parseCsv(text) {
   return rows;
 }
 
+/**
+ * Deterministic stale-read-after-lock check, no sleeps. A separate transaction locks a row
+ * (`lockSql`, a single-table FOR UPDATE) and makes `writes`. `send(pool)` must build its app
+ * on the given instrumented pool and return the request. The writes are committed only once
+ * the request's transaction has started and the server shows its locking read executing, i.e.
+ * waiting for the held lock (information_schema.PROCESSLIST, same on MySQL 8 and TiDB). So
+ * every run exercises the race: on TiDB the request's plain reads see the snapshot taken before
+ * the commit, its locking reads the committed values. If the request finishes without reaching
+ * a locking read, or its locking read completes while the lock is held, this throws.
+ */
+async function commitWhileRequestWaits(pool, { lockSql, lockParams = [], writes = [], timeoutMs = 10000 }, send) {
+  let lockReadSent;
+  const reachedLockRead = new Promise((resolve) => (lockReadSent = resolve));
+  const instrumented = Object.create(pool);
+  instrumented.getConnection = async function instrumentedGetConnection() {
+    const conn = await pool.getConnection();
+    const begin = conn.beginTransaction.bind(conn);
+    const query = conn.query.bind(conn);
+    let inTransaction = false;
+    conn.beginTransaction = async (...args) => {
+      const result = await begin(...args);
+      inTransaction = true;
+      return result;
+    };
+    conn.query = (sql, params) => {
+      const pending = query(sql, params);
+      const text = String(sql && sql.sql ? sql.sql : sql);
+      // Wrapped in an object: resolving with the promise itself would wait for the query.
+      if (inTransaction && /\bFOR UPDATE\s*$/.test(text)) lockReadSent({ pending, threadId: conn.connection.threadId, text });
+      return pending;
+    };
+    return conn;
+  };
+
+  const lockConn = await pool.getConnection();
+  try {
+    await lockConn.beginTransaction();
+    await lockConn.query(lockSql, lockParams);
+    for (const [sql, params = []] of writes) await lockConn.query(sql, params);
+    const response = Promise.resolve(send(instrumented)).then((r) => r); // supertest starts on then()
+    const lockRead = await Promise.race([
+      reachedLockRead,
+      response.then(() => {
+        throw new Error('the request finished without reaching a locking read inside its transaction');
+      }),
+    ]);
+    let lockReadDone = false;
+    lockRead.pending.then(() => (lockReadDone = true), () => (lockReadDone = true));
+    // Wait (bounded) until the server is executing that statement on the request's connection.
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      if (lockReadDone) throw new Error('the locking read completed while the row lock was held: the test lock is not contended');
+      const [rows] = await pool.query('SELECT INFO FROM information_schema.PROCESSLIST WHERE ID = ?', [lockRead.threadId]);
+      if (rows.length && /FOR UPDATE/i.test(String(rows[0].INFO || ''))) break;
+      if (Date.now() > deadline) throw new Error(`the locking read was not seen waiting on the server within ${timeoutMs} ms`);
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    await lockConn.commit();
+    return await response;
+  } catch (err) {
+    await lockConn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    lockConn.release();
+  }
+}
+
 module.exports = {
   env, PW, ADMIN, silent, setupDb, makeApp, makeSms, fakeTransport, createUser, login, sessionFrom, insertEnquiry, auditRows, as, request,
-  downloadExport, parseCsv,
+  downloadExport, parseCsv, commitWhileRequestWaits,
 };

@@ -101,7 +101,10 @@ async function updateEnquiry(pool, { ctx, scope, publicId, changes }) {
         await recordAudit(conn, { ...ctx, entityType: 'enquiry', entityId: publicId, ...a });
       }
     }
-    return repo.serialize(await repo.findByPublicId(conn, publicId));
+    // Re-read under the row lock this transaction already holds: a locking (current) read, so
+    // the response shows committed values. A plain read would return the transaction's start
+    // snapshot on TiDB, missing changes committed while this request waited for the lock.
+    return repo.serialize(await repo.findByPublicId(conn, publicId, { forUpdate: true }));
   });
 }
 
@@ -159,8 +162,11 @@ async function requestSmsRetry(pool, { ctx, scope, publicId, acknowledgeDuplicat
   return withTransaction(pool, async (conn) => {
     const row = await loadScoped({ pool, db: conn, ctx, scope, publicId, forUpdate: true, operation: 'sms.retry' });
     if (!smsEnabled) throw conflict('SMS_DISABLED', 'SMS sending is not configured');
+    // A locking (current) read: after waiting for the enquiry lock it sees the attempt a
+    // concurrent retry just committed. A plain read would not on TiDB, whose plain reads use the
+    // transaction's start snapshot, and both retries would insert an outbox row.
     const [attempts] = await conn.query(
-      'SELECT id, status, status_reason FROM sms_notifications WHERE enquiry_id = ? ORDER BY id DESC',
+      'SELECT id, status, status_reason FROM sms_notifications WHERE enquiry_id = ? ORDER BY id DESC FOR UPDATE',
       [row.id],
     );
     if (attempts.some((a) => a.status === 'pending' || a.status === 'sending')) {

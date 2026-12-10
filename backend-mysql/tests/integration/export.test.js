@@ -196,6 +196,51 @@ describe('CSV export GET /enquiries/export (§4.12, AS12)', () => {
     expect(errors.some(([o, m]) => m === 'csv export failed mid-stream' && o.code === 'ER_FAKE')).toBe(true);
   });
 
+  test('the export connection runs only SELECTs in one consistent snapshot; a row committed mid-export is neither counted nor streamed', async () => {
+    // Records every statement per pooled connection; the export's is the one that starts the snapshot.
+    const connections = [];
+    let injected = null;
+    const spy = Object.create(pool);
+    spy.getConnection = async () => {
+      const conn = await pool.getConnection();
+      const statements = [];
+      connections.push(statements);
+      const query = conn.query.bind(conn);
+      conn.query = async (sql, p) => {
+        const text = String(sql && sql.sql ? sql.sql : sql).trim();
+        statements.push(text);
+        const result = await query(sql, p);
+        // Commit a matching row from another connection after the count, before the rows are read.
+        if (!injected && /^SELECT COUNT/.test(text)) {
+          injected = await h.insertEnquiry(pool, { business: 'loans', name: 'Inserted During Export', mobile: '9000000099' });
+        }
+        return result;
+      };
+      return conn;
+    };
+    const res = await download(s.super, '?business=loans', h.makeApp(spy));
+    expect(res.status).toBe(200);
+
+    const exportStatements = connections.find((st) => st[0] && st[0].startsWith('START TRANSACTION'));
+    expect(exportStatements[0]).toBe('START TRANSACTION WITH CONSISTENT SNAPSHOT');
+    expect(exportStatements.at(-1)).toBe('COMMIT');
+    const body = exportStatements.slice(1, -1);
+    expect(body.length).toBeGreaterThanOrEqual(2); // the count and at least one batch
+    for (const sql of body) {
+      expect(sql).toMatch(/^SELECT\b/);
+      expect(sql).not.toMatch(/\b(INSERT|UPDATE|DELETE|REPLACE|FOR SHARE|LOCK IN SHARE MODE)\b/i);
+    }
+
+    // Snapshot: the injected row is committed but absent, and the audited count equals the rows sent.
+    expect(injected).not.toBeNull();
+    const rows = parseCsv(res.body.toString('utf8').slice(1)).slice(1);
+    expect(rows.map((r) => r[0])).not.toContain(injected);
+    expect((await h.auditRows(pool, 'enquiry.exported')).at(-1).changes.rowCount).toBe(rows.length);
+    const after = parseCsv((await download(s.super, '?business=loans', h.makeApp(pool))).body.toString('utf8').slice(1)).slice(1);
+    expect(after.map((r) => r[0])).toContain(injected);
+    expect(after).toHaveLength(rows.length + 1);
+  });
+
   test('file name never contains customer data', () => {
     const at = new Date('2026-12-04T09:00:00Z');
     expect(fileName({ business: 'loans' }, at)).toBe('enquiries-loans-2026-12-04.csv');
