@@ -30,12 +30,18 @@ async function resolveGrants(db, role, slugs) {
   return rows;
 }
 
-async function grantsOf(db, adminId) {
-  const [rows] = await db.query(
-    `SELECT b.slug FROM admin_business_access g JOIN businesses b ON b.id = g.business_id
-     WHERE g.admin_id = ? ORDER BY b.sort_order, b.id`,
-    [adminId],
-  );
+/**
+ * A user's company grants (slugs, in business sort order). forUpdate: a locking (current) read
+ * with admin_business_access as the only table in FROM (same result and order), so a plain
+ * FOR UPDATE locks only that user's grant rows; on MySQL it needs SELECT and DELETE on the table.
+ */
+async function grantsOf(db, adminId, { forUpdate = false } = {}) {
+  const sql = forUpdate
+    ? `SELECT (SELECT b.slug FROM businesses b WHERE b.id = g.business_id) AS slug FROM admin_business_access g
+       WHERE g.admin_id = ? ORDER BY (SELECT b.sort_order FROM businesses b WHERE b.id = g.business_id), g.business_id FOR UPDATE`
+    : `SELECT b.slug FROM admin_business_access g JOIN businesses b ON b.id = g.business_id
+     WHERE g.admin_id = ? ORDER BY b.sort_order, b.id`;
+  const [rows] = await db.query(sql, [adminId]);
   return rows.map((r) => r.slug);
 }
 
@@ -57,8 +63,20 @@ const USER_SELECT = `SELECT u.id, u.public_id, u.email, u.full_name, u.is_active
   u.last_login_at, u.created_at, u.role_id, r.code AS role_code
   FROM admin_users u JOIN roles r ON r.id = u.role_id`;
 
-async function findUser(db, publicId, { forUpdate = false } = {}) {
-  const [rows] = await db.query(`${USER_SELECT} WHERE u.public_id = ?${forUpdate ? ' FOR UPDATE OF u' : ''}`, [publicId]);
+/**
+ * Locking read of one admin user: the same columns as USER_SELECT, with admin_users as the
+ * only table in FROM and role_code from a scalar subquery, so a plain FOR UPDATE locks only
+ * the user row. `FOR UPDATE OF u` fails on TiDB before v8.5.6, and a plain FOR UPDATE over
+ * the join would lock roles rows and need UPDATE on roles on MySQL (see enquiries/repository.js).
+ * role_id is a NOT NULL foreign key, so the subquery always matches, as the inner join did.
+ */
+const USER_LOCK_SELECT = `SELECT u.id, u.public_id, u.email, u.full_name, u.is_active, u.password_changed_at,
+  u.last_login_at, u.created_at, u.role_id, (SELECT r.code FROM roles r WHERE r.id = u.role_id) AS role_code
+  FROM admin_users u`;
+
+async function findUser(db, publicId, { forUpdate }) {
+  const sql = forUpdate ? `${USER_LOCK_SELECT} WHERE u.public_id = ? FOR UPDATE` : `${USER_SELECT} WHERE u.public_id = ?`;
+  const [rows] = await db.query(sql, [publicId]);
   if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'User not found');
   return rows[0];
 }
@@ -68,9 +86,10 @@ async function listUsers(pool) {
   return Promise.all(rows.map(async (u) => serializeUser(u, await grantsOf(pool, u.id))));
 }
 
-async function getUser(pool, publicId) {
-  const u = await findUser(pool, publicId);
-  return serializeUser(u, await grantsOf(pool, u.id));
+/** forUpdate: inside a transaction, read the user and grants with locking (current) reads. */
+async function getUser(pool, publicId, { forUpdate = false } = {}) {
+  const u = await findUser(pool, publicId, { forUpdate });
+  return serializeUser(u, await grantsOf(pool, u.id, { forUpdate }));
 }
 
 /**
@@ -132,7 +151,9 @@ async function updateUser(pool, { ctx, actorPublicId, publicId, changes }) {
       const action = changes.isActive === false && audit.isActive ? 'user.deactivated' : 'user.updated';
       await recordAudit(conn, { ...ctx, action, entityType: 'admin_user', entityId: publicId, changes: audit });
     }
-    return getUser(conn, publicId);
+    // Locking re-read under the row lock already held: on TiDB a plain read would return the
+    // transaction's start snapshot and miss changes committed while this request waited.
+    return getUser(conn, publicId, { forUpdate: true });
   });
 }
 

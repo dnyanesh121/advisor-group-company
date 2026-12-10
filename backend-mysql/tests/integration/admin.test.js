@@ -222,3 +222,57 @@ describe('audit log API (audit.read, super_admin only)', () => {
     expect((await h.as(app, s.super).get('/audit-logs?action=DROP TABLE')).status).toBe(400);
   });
 });
+
+describe('locking reads: admin user changes after a lock wait (MySQL 8 and TiDB)', () => {
+  const lockUser = 'SELECT id FROM admin_users WHERE public_id = ? FOR UPDATE';
+
+  test('DELETE /users/:id that waited for the row lock sees the committed deactivation: no second change or audit row', async () => {
+    const t = await h.createUser(pool, { email: 'race-deactivate@test.local', name: 'Race Deactivate', role: 'admin', businesses: ['loans'] });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      { lockSql: lockUser, lockParams: [t.id], writes: [['UPDATE admin_users SET is_active = FALSE WHERE public_id = ?', [t.id]]] },
+      (p) => h.as(h.makeApp(p), s.super).delete(`/users/${t.id}`),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ id: t.id, isActive: false });
+    expect(await h.auditRows(pool, 'user.deactivated', t.id)).toHaveLength(0);
+  });
+
+  test('PATCH role that waited for the row lock sees the committed role: a no-op, no audit row', async () => {
+    const t = await h.createUser(pool, { email: 'race-role@test.local', name: 'Race Role', role: 'admin', businesses: ['loans'] });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      {
+        lockSql: lockUser,
+        lockParams: [t.id],
+        writes: [["UPDATE admin_users SET role_id = (SELECT id FROM roles WHERE code = 'viewer') WHERE public_id = ?", [t.id]]],
+      },
+      (p) => h.as(h.makeApp(p), s.super).patch(`/users/${t.id}`).send({ role: 'viewer' }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ id: t.id, role: 'viewer' });
+    expect(await h.auditRows(pool, 'user.updated', t.id)).toHaveLength(0);
+  });
+
+  test('PATCH name that waited for the row lock returns the company grants committed meanwhile', async () => {
+    const t = await h.createUser(pool, { email: 'race-grants@test.local', name: 'Race Grants', role: 'admin', businesses: ['loans'] });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      {
+        lockSql: lockUser,
+        lockParams: [t.id],
+        writes: [
+          ['DELETE FROM admin_business_access WHERE admin_id = (SELECT id FROM admin_users WHERE public_id = ?)', [t.id]],
+          [
+            "INSERT INTO admin_business_access (admin_id, business_id) SELECT u.id, b.id FROM admin_users u, businesses b WHERE u.public_id = ? AND b.slug = 'insurance'",
+            [t.id],
+          ],
+        ],
+      },
+      (p) => h.as(h.makeApp(p), s.super).patch(`/users/${t.id}`).send({ name: 'Race Grants Renamed' }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ id: t.id, name: 'Race Grants Renamed', businesses: ['insurance'] });
+    expect(await h.auditRows(pool, 'user.updated', t.id)).toHaveLength(1);
+  });
+});

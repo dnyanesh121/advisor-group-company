@@ -64,14 +64,17 @@ function fileName(f, now = new Date()) {
 }
 
 /**
- * CSV export (§4.12, AS12). One read-only consistent-snapshot transaction, so the audited
- * row count equals the rows streamed. The audit row is committed before any data leaves.
+ * CSV export (§4.12, AS12). One consistent-snapshot transaction, so the audited row count
+ * equals the rows streamed. The audit row is committed before any data leaves.
+ * No READ ONLY clause: TiDB rejects `WITH CONSISTENT SNAPSHOT, READ ONLY` (syntax error) and
+ * refuses a bare `READ ONLY` (noop function). This connection only ever runs SELECTs (the
+ * audit row goes through the pool), which the export integration tests assert.
  */
 async function exportEnquiries(pool, { ctx, scope, filters, res, logger }) {
   const filter = repo.buildFilter(scope, filters);
   const conn = await pool.getConnection();
   try {
-    await conn.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
+    await conn.query('START TRANSACTION WITH CONSISTENT SNAPSHOT');
     const rowCount = filter ? await repo.countFiltered(conn, filter) : 0;
     await recordAudit(pool, {
       ...ctx,

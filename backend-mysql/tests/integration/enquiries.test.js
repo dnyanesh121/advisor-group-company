@@ -326,3 +326,85 @@ describe('assignees API (AS14)', () => {
     expect((await h.request(app).get(`${h.ADMIN}/assignees?business=loans`)).status).toBe(401);
   });
 });
+
+describe('locking reads: MySQL 8 and TiDB compatibility', () => {
+  const repo = require('../../src/modules/enquiries/repository');
+
+  test('the locking read returns exactly the columns and values of the plain read', async () => {
+    const assigned = await h.insertEnquiry(pool, { business: 'loans', name: 'Lock Shape', mobile: '9000000011' });
+    await pool.query(
+      `UPDATE enquiries SET assigned_admin_id = (SELECT id FROM admin_users WHERE public_id = ?),
+              status_id = (SELECT id FROM enquiry_statuses WHERE code = 'in_progress') WHERE public_id = ?`,
+      [u.loans.id, assigned],
+    );
+    await pool.query(
+      "INSERT INTO sms_notifications (enquiry_id, trigger_type, status, status_reason) SELECT id, 'submission', 'failed', 'provider_error' FROM enquiries WHERE public_id = ?",
+      [assigned],
+    );
+    const unassigned = await h.insertEnquiry(pool, { name: 'Lock Shape Unassigned', mobile: '9000000012' });
+    for (const publicId of [assigned, unassigned]) {
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        const plain = await repo.findByPublicId(conn, publicId);
+        const locked = await repo.findByPublicId(conn, publicId, { forUpdate: true });
+        await conn.rollback();
+        expect(Object.keys(locked)).toEqual(Object.keys(plain));
+        expect(locked).toEqual(plain);
+      } finally {
+        conn.release();
+      }
+    }
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      expect(await repo.findByPublicId(conn, e.deleted, { forUpdate: true })).toBeNull(); // soft-deleted excluded
+      await conn.rollback();
+    } finally {
+      conn.release();
+    }
+  });
+
+  // Stale read after a lock wait: another transaction changes the row and commits while the
+  // request waits for the row lock. The request must decide on the committed values.
+  const lockEnquiry = 'SELECT id FROM enquiries WHERE public_id = ? FOR UPDATE';
+
+  test('PATCH status that waited for the row lock sees the committed status: a no-op, no audit row', async () => {
+    const id = await h.insertEnquiry(pool, { business: 'loans', name: 'Race Status', mobile: '9000000013' });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      {
+        lockSql: lockEnquiry,
+        lockParams: [id],
+        writes: [["UPDATE enquiries SET status_id = (SELECT id FROM enquiry_statuses WHERE code = 'in_progress') WHERE public_id = ?", [id]]],
+      },
+      (p) => h.as(h.makeApp(p), s.loans).patch(`/enquiries/${id}`).send({ statusCode: 'in_progress' }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe('in_progress');
+    expect(await h.auditRows(pool, 'enquiry.status_changed', id)).toHaveLength(0);
+  });
+
+  test('DELETE that waited for the row lock sees the committed soft delete: 404, nothing audited', async () => {
+    const id = await h.insertEnquiry(pool, { business: 'loans', name: 'Race Delete', mobile: '9000000014' });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      { lockSql: lockEnquiry, lockParams: [id], writes: [['UPDATE enquiries SET deleted_at = NOW(3) WHERE public_id = ?', [id]]] },
+      (p) => h.as(h.makeApp(p), s.super).delete(`/enquiries/${id}`),
+    );
+    expect(res.status).toBe(404);
+    expect(await h.auditRows(pool, 'enquiry.soft_deleted', id)).toHaveLength(0);
+  });
+
+  test('a note added after waiting for the row lock is refused once the enquiry was soft-deleted meanwhile', async () => {
+    const id = await h.insertEnquiry(pool, { business: 'loans', name: 'Race Note', mobile: '9000000015' });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      { lockSql: lockEnquiry, lockParams: [id], writes: [['UPDATE enquiries SET deleted_at = NOW(3) WHERE public_id = ?', [id]]] },
+      (p) => h.as(h.makeApp(p), s.loans).post(`/enquiries/${id}/notes`).send({ note: 'Called back' }),
+    );
+    expect(res.status).toBe(404);
+    const [[n]] = await pool.query('SELECT COUNT(*) AS n FROM enquiry_notes n JOIN enquiries e ON e.id = n.enquiry_id WHERE e.public_id = ?', [id]);
+    expect(Number(n.n)).toBe(0);
+  });
+});

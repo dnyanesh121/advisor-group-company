@@ -21,6 +21,28 @@ const COLUMNS = `e.id, e.public_id, e.business_id, e.full_name, e.mobile, e.emai
 
 const SELECT = `SELECT ${COLUMNS} ${FROM}`;
 
+/**
+ * Locking read of one enquiry: the same column names as SELECT, but enquiries is the only
+ * table in FROM and the lookups are scalar subqueries, so a plain FOR UPDATE locks only the
+ * enquiry row. Portable across MySQL 8 and TiDB:
+ * - `FOR UPDATE OF e` fails on TiDB before v8.5.6 (the alias is read as a table name);
+ * - a plain FOR UPDATE over the joins would lock the lookup rows and, on MySQL, needs UPDATE
+ *   on every joined table (the least-privilege app user has none on enquiry_statuses);
+ * - locking by id and re-reading with the joins returns stale data on TiDB, whose plain
+ *   reads use the transaction's start snapshot even after waiting for the lock.
+ * One locking statement is a current read on both, so the row is fresh after any lock wait.
+ * enquiry_statuses was an inner join on a NOT NULL foreign key, so its subquery always matches.
+ */
+const LOCK_SELECT = `SELECT e.id, e.public_id, e.business_id, e.full_name, e.mobile, e.email, e.subject, e.message,
+         e.assigned_admin_id, e.created_at, e.updated_at,
+         (SELECT b.slug FROM businesses b WHERE b.id = e.business_id) AS business_slug,
+         (SELECT b.name FROM businesses b WHERE b.id = e.business_id) AS business_name,
+         (SELECT s.code FROM enquiry_statuses s WHERE s.id = e.status_id) AS status_code,
+         (SELECT au.public_id FROM admin_users au WHERE au.id = e.assigned_admin_id) AS assignee_public_id,
+         (SELECT au.full_name FROM admin_users au WHERE au.id = e.assigned_admin_id) AS assignee_name,
+         ${LATEST_SMS('status')} AS latest_sms_status, ${LATEST_SMS('status_reason')} AS latest_sms_reason
+  FROM enquiries e`;
+
 function serialize(r) {
   return {
     id: r.public_id,
@@ -93,7 +115,7 @@ async function listEnquiries(db, scope, f) {
 }
 
 /**
- * Export rows in keyset-paginated batches (bounded memory). Call inside one read-only
+ * Export rows in keyset-paginated batches (bounded memory). Call inside one
  * consistent-snapshot transaction so the count and the rows always agree.
  */
 async function countFiltered(db, filter) {
@@ -119,12 +141,15 @@ async function* iterateFiltered(db, filter, sort, batchSize = 500) {
   }
 }
 
-/** Fetch a non-deleted enquiry by public id (no scope applied; the caller decides). */
+/**
+ * Fetch a non-deleted enquiry by public id (no scope applied; the caller decides).
+ * forUpdate: lock the enquiry row only (LOCK_SELECT); the result has the same columns.
+ */
 async function findByPublicId(db, publicId, { forUpdate = false } = {}) {
-  const [rows] = await db.query(
-    `${SELECT} WHERE e.public_id = ? AND e.deleted_at IS NULL${forUpdate ? ' FOR UPDATE OF e' : ''}`,
-    [publicId],
-  );
+  const sql = forUpdate
+    ? `${LOCK_SELECT} WHERE e.public_id = ? AND e.deleted_at IS NULL FOR UPDATE`
+    : `${SELECT} WHERE e.public_id = ? AND e.deleted_at IS NULL`;
+  const [rows] = await db.query(sql, [publicId]);
   return rows[0] || null;
 }
 

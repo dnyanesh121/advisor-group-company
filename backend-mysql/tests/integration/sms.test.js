@@ -435,6 +435,28 @@ describe('manual SMS retry POST /enquiries/:id/sms/retry (§4.10, AS7)', () => {
     expect(slow.calls).toHaveLength(1);
   });
 
+  test('a retry that waited for the enquiry lock sees the attempt committed meanwhile → 409, no duplicate outbox row', async () => {
+    // Deterministic form of the race above: on TiDB a plain read after the lock wait would use
+    // the transaction's start snapshot, miss the pending row and queue a second SMS.
+    const e = await newEnquiry();
+    await insertSms(e, { status: 'failed', reason: 'provider_error' });
+    const id = await enquiryId(e);
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      {
+        lockSql: 'SELECT id FROM enquiries WHERE id = ? FOR UPDATE',
+        lockParams: [id],
+        writes: [["INSERT INTO sms_notifications (enquiry_id, trigger_type, status) VALUES (?, 'submission', 'pending')", [id]]],
+      },
+      (p) => retry(h.makeApp(p, { sms }), s.loans, e),
+    );
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('SMS_RETRY_IN_PROGRESS');
+    expect((await smsRows(e)).map((r) => r.trigger_type)).toEqual(['submission', 'submission']);
+    expect(await h.auditRows(pool, 'sms.retry_requested', e)).toHaveLength(0);
+    expect(transport.calls).toHaveLength(0);
+  });
+
   test('strict body and CSRF', async () => {
     const e = await newEnquiry();
     await insertSms(e, { status: 'failed', reason: 'provider_error' });
