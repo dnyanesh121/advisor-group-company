@@ -196,6 +196,157 @@ describe('CSV export GET /enquiries/export (§4.12, AS12)', () => {
     expect(errors.some(([o, m]) => m === 'csv export failed mid-stream' && o.code === 'ER_FAKE')).toBe(true);
   });
 
+  test('attack strings submitted through the public form are stored and returned verbatim, never executed', async () => {
+    // SQL-shaped, HTML/script-shaped and spreadsheet-formula values through POST /api/contact,
+    // then back through the admin detail API (JSON) and the CSV export.
+    const payload = {
+      name: "Robert'); DROP TABLE enquiries;--",
+      mobile: '9123456780',
+      email: 'o.reilly+test@example.com',
+      interest: 'Insurance',
+      subject: "' OR '1'='1",
+      message: '<script>alert(1)</script><img src=x onerror=alert(2)> =cmd|\'/C calc\'!A0 %_\\',
+    };
+    const fresh = h.makeApp(pool);
+    const created = await h.request(fresh).post('/api/contact').set('Content-Type', 'application/json').send(payload);
+    expect(created.status).toBe(201);
+    expect(JSON.stringify(created.body)).not.toMatch(/DROP TABLE|<script>|onerror/); // no echo of the input
+    const id = created.body.data.id;
+
+    // The table still exists and holds exactly one row for this submission.
+    const [[count]] = await pool.query('SELECT COUNT(*) AS n FROM enquiries WHERE public_id = ?', [id]);
+    expect(Number(count.n)).toBe(1);
+
+    const detail = await h.as(fresh, s.super).get(`/enquiries/${id}`);
+    expect(detail.status).toBe(200);
+    expect(detail.headers['content-type']).toMatch(/^application\/json/);
+    expect(detail.headers['x-content-type-options']).toBe('nosniff');
+    expect(detail.body.data).toMatchObject({ name: payload.name, subject: payload.subject, message: payload.message, email: payload.email });
+
+    // LIKE wildcards in a search are literal: "%_" finds only this row, not every row.
+    const search = await h.as(fresh, s.super).get(`/enquiries?q=${encodeURIComponent('%_')}`);
+    expect(search.body.data.map((x) => x.id)).toEqual([id]);
+
+    const csv = parseCsv((await download(s.super, `?q=${encodeURIComponent('DROP TABLE')}`, fresh)).body.toString('utf8').slice(1));
+    expect(csv).toHaveLength(2);
+    expect(csv[1][4]).toBe(payload.name);
+    expect(csv[1][7]).toBe(payload.subject);
+    expect(csv[1][8]).toBe(payload.message);
+  });
+
+  // Rows for the incomplete-export tests: one business with more than one 500-row batch.
+  async function bulkBusiness(slug, n) {
+    await pool.query('INSERT INTO businesses (slug, name, sort_order, is_active) VALUES (?, ?, 80, TRUE)', [slug, `Bulk ${slug}`]);
+    const [[b]] = await pool.query('SELECT id FROM businesses WHERE slug = ?', [slug]);
+    const values = [];
+    for (let i = 0; i < n; i += 1) values.push([require('node:crypto').randomUUID(), b.id, `Bulk ${i}`, '9111111112', `b${i}@example.com`, 'Bulk message']);
+    await pool.query('INSERT INTO enquiries (public_id, business_id, full_name, mobile, email, message) VALUES ?', [values]);
+  }
+
+  test('a mid-stream failure records an enquiry.export_incomplete audit row with the rows actually written', async () => {
+    await bulkBusiness('bulk-error', 650);
+    const broken = Object.create(pool);
+    broken.getConnection = async () => {
+      const conn = await pool.getConnection();
+      const query = conn.query.bind(conn);
+      let batches = 0;
+      // The first 500-row batch succeeds; the second fails.
+      conn.query = (sql, p) => {
+        if (/ORDER BY/.test(sql) && (batches += 1) === 2) return Promise.reject(Object.assign(new Error('x'), { code: 'ER_FAKE' }));
+        return query(sql, p);
+      };
+      return conn;
+    };
+    await expect(download(s.super, '?business=bulk-error', h.makeApp(broken))).rejects.toThrow();
+    const rows = await h.auditRows(pool, 'enquiry.export_incomplete');
+    expect(rows.at(-1).changes).toEqual({
+      filters: { business: 'bulk-error', sort: 'createdAt:desc', search: false },
+      rowCount: 650,
+      rowsWritten: 500,
+      reason: 'error',
+    });
+    expect(rows.at(-1).admin_id).not.toBeNull();
+  });
+
+  test('if even the incomplete-export audit row cannot be written, that is logged and the download still aborts', async () => {
+    const errors = [];
+    const logger = { info() {}, warn() {}, error: (o, m) => errors.push([o, m]), child() { return this; } };
+    const broken = Object.create(pool);
+    broken.query = (sql, p) =>
+      Array.isArray(p) && p.includes('enquiry.export_incomplete') ? Promise.reject(Object.assign(new Error('x'), { code: 'ER_AUDIT_FAKE' })) : pool.query(sql, p);
+    broken.getConnection = async () => {
+      const conn = await pool.getConnection();
+      const query = conn.query.bind(conn);
+      conn.query = (sql, p) => (/ORDER BY/.test(sql) ? Promise.reject(Object.assign(new Error('x'), { code: 'ER_FAKE' })) : query(sql, p));
+      return conn;
+    };
+    const before = (await h.auditRows(pool, 'enquiry.export_incomplete')).length;
+    await expect(download(s.super, '', h.makeApp(broken, { logger }))).rejects.toThrow();
+    expect(errors.map(([o, m]) => [m, o.code])).toEqual([
+      ['csv export failed mid-stream', 'ER_FAKE'],
+      ['csv export: incomplete-export audit failed', 'ER_AUDIT_FAKE'],
+    ]);
+    expect(await h.auditRows(pool, 'enquiry.export_incomplete')).toHaveLength(before);
+  });
+
+  test('a client that disconnects part-way is recorded as enquiry.export_incomplete (client_closed); a complete export is not', async () => {
+    await bulkBusiness('bulk-abort', 650);
+    const http = require('node:http');
+    let releaseSecondBatch;
+    const clientGone = new Promise((resolve) => (releaseSecondBatch = resolve));
+    const gated = Object.create(pool);
+    gated.getConnection = async () => {
+      const conn = await pool.getConnection();
+      const query = conn.query.bind(conn);
+      let batches = 0;
+      // The second batch is read only after the client has gone, so the abort is deterministic.
+      conn.query = async (sql, p) => {
+        if (/ORDER BY/.test(sql) && (batches += 1) === 2) await clientGone;
+        return query(sql, p);
+      };
+      return conn;
+    };
+    const server = http.createServer(h.makeApp(gated));
+    server.on('connection', (socket) => socket.on('close', () => releaseSecondBatch()));
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = server.address();
+      await new Promise((resolve, reject) => {
+        const req = http.get(
+          { host: '127.0.0.1', port, path: `${h.ADMIN}/enquiries/export?business=bulk-abort`, headers: { Cookie: s.super.cookie } },
+          (res) => {
+            expect(res.statusCode).toBe(200);
+            // Disconnect once data rows (not just the header) have arrived.
+            let received = '';
+            res.on('data', (chunk) => {
+              received += chunk.toString('utf8');
+              if (received.includes('Bulk ')) {
+                req.destroy();
+                resolve();
+              }
+            });
+          },
+        );
+        req.on('error', () => {});
+        req.setTimeout(10000, () => reject(new Error('no data')));
+      });
+      let audit = [];
+      for (let i = 0; i < 200 && audit.length === 0; i += 1) {
+        audit = (await h.auditRows(pool, 'enquiry.export_incomplete')).filter((a) => a.changes.filters.business === 'bulk-abort');
+        if (!audit.length) await new Promise((r) => setTimeout(r, 25));
+      }
+      expect(audit).toHaveLength(1);
+      expect(audit[0].changes).toMatchObject({ rowCount: 650, rowsWritten: 500, reason: 'client_closed' });
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    // A complete export of the same rows writes no incomplete row.
+    const before = (await h.auditRows(pool, 'enquiry.export_incomplete')).length;
+    const full = await download(s.super, '?business=bulk-abort', h.makeApp(pool));
+    expect(parseCsv(full.body.toString('utf8').slice(1))).toHaveLength(651);
+    expect(await h.auditRows(pool, 'enquiry.export_incomplete')).toHaveLength(before);
+  });
+
   test('the export connection runs only SELECTs in one consistent snapshot; a row committed mid-export is neither counted nor streamed', async () => {
     // Records every statement per pooled connection; the export's is the one that starts the snapshot.
     const connections = [];

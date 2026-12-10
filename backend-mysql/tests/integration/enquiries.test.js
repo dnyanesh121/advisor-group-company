@@ -407,4 +407,105 @@ describe('locking reads: MySQL 8 and TiDB compatibility', () => {
     const [[n]] = await pool.query('SELECT COUNT(*) AS n FROM enquiry_notes n JOIN enquiries e ON e.id = n.enquiry_id WHERE e.public_id = ?', [id]);
     expect(Number(n.n)).toBe(0);
   });
+  // Assignee eligibility and business checks after a lock wait: a concurrent user or business
+  // change commits while the request waits for that row's lock. The request must decide on the
+  // committed state (TiDB plain reads would return the transaction's start snapshot).
+  const lockUser = 'SELECT id FROM admin_users WHERE public_id = ? FOR UPDATE';
+  const assigneeLockRead = /FROM admin_users u WHERE u\.id = \? FOR UPDATE$/;
+  const assigneeOf = async (publicId) =>
+    (await pool.query('SELECT assigned_admin_id AS a FROM enquiries WHERE public_id = ?', [publicId]))[0][0].a;
+
+  test('assigning a user who was deactivated while the request waited → 409, nothing assigned or audited', async () => {
+    const t = await h.createUser(pool, { email: 'race-assign-inactive@test.local', name: 'Race Inactive', role: 'admin', businesses: ['loans'] });
+    const id = await h.insertEnquiry(pool, { business: 'loans', name: 'Race Assign One', mobile: '9000000016' });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      { lockSql: lockUser, lockParams: [t.id], writes: [['UPDATE admin_users SET is_active = FALSE WHERE public_id = ?', [t.id]]], lockReadPattern: assigneeLockRead },
+      (p) => h.as(h.makeApp(p), s.loans).patch(`/enquiries/${id}`).send({ assignedAdminId: t.id }),
+    );
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('ASSIGNEE_SCOPE_CONFLICT');
+    expect(await assigneeOf(id)).toBeNull();
+    expect(await h.auditRows(pool, 'enquiry.assigned', id)).toHaveLength(0);
+  });
+
+  test('assigning a user whose company access was removed while the request waited → 409', async () => {
+    const t = await h.createUser(pool, { email: 'race-assign-grant@test.local', name: 'Race Grant', role: 'admin', businesses: ['loans'] });
+    const id = await h.insertEnquiry(pool, { business: 'loans', name: 'Race Assign Two', mobile: '9000000017' });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      {
+        lockSql: lockUser,
+        lockParams: [t.id],
+        writes: [['DELETE FROM admin_business_access WHERE admin_id = (SELECT id FROM admin_users WHERE public_id = ?)', [t.id]]],
+        lockReadPattern: assigneeLockRead,
+      },
+      (p) => h.as(h.makeApp(p), s.loans).patch(`/enquiries/${id}`).send({ assignedAdminId: t.id }),
+    );
+    expect(res.status).toBe(409);
+    expect(await assigneeOf(id)).toBeNull();
+  });
+
+  test('re-classifying while the current assignee lost access to the target company meanwhile → 409, unchanged', async () => {
+    const t = await h.createUser(pool, { email: 'race-classify@test.local', name: 'Race Classify', role: 'admin', businesses: ['loans', 'insurance'] });
+    const id = await h.insertEnquiry(pool, { business: 'loans', name: 'Race Classify', mobile: '9000000018' });
+    expect((await h.as(app, s.loans).patch(`/enquiries/${id}`).send({ assignedAdminId: t.id })).status).toBe(200);
+    // Ids resolved first: a subquery on businesses inside the DELETE would take a shared lock on
+    // the business row and block the request's business read before it reaches the assignee read.
+    const [[ids]] = await pool.query(
+      "SELECT (SELECT id FROM admin_users WHERE public_id = ?) AS admin_id, (SELECT id FROM businesses WHERE slug = 'insurance') AS business_id",
+      [t.id],
+    );
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      {
+        lockSql: lockUser,
+        lockParams: [t.id],
+        writes: [['DELETE FROM admin_business_access WHERE admin_id = ? AND business_id = ?', [ids.admin_id, ids.business_id]]],
+        lockReadPattern: assigneeLockRead,
+      },
+      (p) => h.as(h.makeApp(p), s.super).patch(`/enquiries/${id}`).send({ businessSlug: 'insurance' }),
+    );
+    expect(res.status).toBe(409);
+    const [[row]] = await pool.query('SELECT b.slug FROM enquiries e JOIN businesses b ON b.id = e.business_id WHERE e.public_id = ?', [id]);
+    expect(row.slug).toBe('loans');
+    expect(await h.auditRows(pool, 'enquiry.classified', id)).toHaveLength(0);
+  });
+
+  test('classifying into a business deactivated while the request waited → 400 Unknown business, unchanged', async () => {
+    await pool.query("INSERT INTO businesses (slug, name, sort_order, is_active) VALUES ('race-biz', 'Race Biz', 90, TRUE)");
+    const id = await h.insertEnquiry(pool, { business: 'loans', name: 'Race Business', mobile: '9000000019' });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      {
+        lockSql: 'SELECT id FROM businesses WHERE slug = ? FOR UPDATE',
+        lockParams: ['race-biz'],
+        writes: [["UPDATE businesses SET is_active = FALSE WHERE slug = 'race-biz'"]],
+        lockReadPattern: /FROM businesses WHERE slug = \? AND is_active = TRUE FOR UPDATE$/,
+      },
+      (p) => h.as(h.makeApp(p), s.super).patch(`/enquiries/${id}`).send({ businessSlug: 'race-biz' }),
+    );
+    expect(res.status).toBe(400);
+    expect(res.body.errors).toEqual([{ field: 'businessSlug', message: 'Unknown business' }]);
+    expect(await h.auditRows(pool, 'enquiry.classified', id)).toHaveLength(0);
+  });
+
+  test('the locking eligibility check agrees with the assignee list for every user and company', async () => {
+    const { isEligibleAssignee, listEligibleAssignees } = require('../../src/modules/admin-users/eligibility');
+    const [users] = await pool.query('SELECT id, public_id FROM admin_users');
+    const [businesses] = await pool.query('SELECT id FROM businesses');
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      for (const businessId of [null, ...businesses.map((b) => b.id)]) {
+        const listed = new Set((await listEligibleAssignees(conn, businessId)).map((x) => x.id));
+        for (const user of users) {
+          expect([businessId, user.public_id, await isEligibleAssignee(conn, user.id, businessId)]).toEqual([businessId, user.public_id, listed.has(user.public_id)]);
+        }
+      }
+      await conn.rollback();
+    } finally {
+      conn.release();
+    }
+  });
 });

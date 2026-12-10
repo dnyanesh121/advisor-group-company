@@ -162,14 +162,17 @@ async function setGrants(pool, { ctx, publicId, businesses }) {
   return withTransaction(pool, async (conn) => {
     const u = await findUser(conn, publicId, { forUpdate: true });
     const grants = await resolveGrants(conn, u.role_code, businesses);
-    const before = await grantsOf(conn, u.id);
+    // Locking (current) reads under the user-row lock held above: the audited "before" list and
+    // the response reflect grants committed while this request waited (TiDB plain reads would
+    // return the transaction's start snapshot).
+    const before = await grantsOf(conn, u.id, { forUpdate: true });
     await conn.query('DELETE FROM admin_business_access WHERE admin_id = ?', [u.id]);
     for (const g of grants) {
       await conn.query('INSERT INTO admin_business_access (admin_id, business_id, granted_by) VALUES (?, ?, ?)', [u.id, g.id, ctx.adminId]);
     }
     const after = grants.map((g) => g.slug).sort();
     await recordAudit(conn, { ...ctx, action: 'user.grants_changed', entityType: 'admin_user', entityId: publicId, changes: { from: [...before].sort(), to: after } });
-    return getUser(conn, publicId);
+    return getUser(conn, publicId, { forUpdate: true });
   });
 }
 

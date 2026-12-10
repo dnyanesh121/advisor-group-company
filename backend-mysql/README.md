@@ -72,7 +72,9 @@ Failed SMS are never retried automatically: an admin uses
 
 `GET /api/v1/admin/enquiries/export` takes the list filters, returns UTF-8 CSV with a
 BOM, `Cache-Control: no-store`, formula-injection protection, 10 exports / hour / user,
-and writes an `enquiry.exported` audit row (filters and row count only). Exported
+and writes an `enquiry.exported` audit row (filters and row count only). If the download
+stops part-way (client disconnect or a server error), a second `enquiry.export_incomplete`
+audit row records how many rows were written and why. Exported
 files contain customer data: follow the handling rules in design §4.12.
 
 Date filters (`from`, `to`; also on `GET /api/v1/admin/enquiries`): a date only

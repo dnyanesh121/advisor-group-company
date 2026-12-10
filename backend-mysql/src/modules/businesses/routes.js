@@ -26,8 +26,17 @@ function serialize(b) {
   return { slug: b.slug, name: b.name, isActive: Boolean(b.is_active), sortOrder: b.sort_order };
 }
 
-async function fetchBySlug(db, s) {
-  const [[b]] = await db.query('SELECT id, slug, name, is_active, sort_order FROM businesses WHERE slug = ?', [s]);
+/**
+ * forUpdate: a locking (current) read, inside a transaction. Single table, plain FOR UPDATE
+ * (the application account holds UPDATE on businesses). After waiting for a concurrent change
+ * to the same business it sees the committed values; a plain read on TiDB would return the
+ * transaction's start snapshot and audit a stale "from" value or overwrite the other change.
+ */
+async function fetchBySlug(db, s, { forUpdate = false } = {}) {
+  const [[b]] = await db.query(
+    `SELECT id, slug, name, is_active, sort_order FROM businesses WHERE slug = ?${forUpdate ? ' FOR UPDATE' : ''}`,
+    [s],
+  );
   return b || null;
 }
 
@@ -69,7 +78,7 @@ function businessesRouter({ pool }) {
   router.patch('/businesses/:slug', requirePermission('businesses.manage'), validate({ params: slugParams, body: patchBody }), async (req, res) => {
     const changes = req.valid.body;
     const data = await withTransaction(pool, async (conn) => {
-      const current = await fetchBySlug(conn, req.valid.params.slug);
+      const current = await fetchBySlug(conn, req.valid.params.slug, { forUpdate: true });
       if (!current) throw new AppError(404, 'NOT_FOUND', 'Business not found');
       const sets = [];
       const params = [];
@@ -89,7 +98,7 @@ function businessesRouter({ pool }) {
         });
         await recordAudit(conn, { ...auditContext(req), action: 'business.updated', entityType: 'business', entityId: current.slug, changes: audit });
       }
-      return serialize(await fetchBySlug(conn, current.slug));
+      return serialize(await fetchBySlug(conn, current.slug, { forUpdate: true }));
     });
     res.json({ success: true, data });
   });

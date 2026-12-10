@@ -1,7 +1,7 @@
 'use strict';
 
 const request = require('supertest');
-const { createApp } = require('../../src/app');
+const { createApp, HEALTH_DB_TIMEOUT_MS } = require('../../src/app');
 const { createLogger } = require('../../src/lib/logger');
 
 const env = { TRUST_PROXY: 0, SESSION_COOKIE_NAME: 'fa_admin_sid', CORS_ADMIN_ORIGINS: [], CORS_PUBLIC_ORIGINS: [] };
@@ -36,6 +36,23 @@ describe('app foundation', () => {
     expect(res.status).toBe(503);
     expect(res.body).toEqual({ status: 'error', db: 'unavailable' });
     expect(res.text).not.toContain('10.0.0.1');
+  });
+
+  test('health answers 503 promptly when the database check hangs (pool exhausted or database stalled)', async () => {
+    const lines = [];
+    const destination = { write: (chunk) => lines.push(JSON.parse(chunk)) };
+    const hangingPool = { query: jest.fn(() => new Promise(() => {})) };
+    const app2 = createApp({ env, logger: createLogger({ level: 'warn', destination }), pool: hangingPool, healthTimeoutMs: 50 });
+    const started = Date.now();
+    const res = await request(app2).get('/health');
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ status: 'error', db: 'unavailable' });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(lines.find((l) => l.msg === 'health check: database unavailable')).toMatchObject({ code: 'HEALTH_TIMEOUT' });
+  });
+
+  test('the default health-check timeout is a few seconds', () => {
+    expect(HEALTH_DB_TIMEOUT_MS).toBe(3000);
   });
 
   test('unknown routes return JSON 404', async () => {

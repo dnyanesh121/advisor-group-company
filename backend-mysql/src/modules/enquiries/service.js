@@ -58,7 +58,10 @@ async function updateEnquiry(pool, { ctx, scope, publicId, changes }) {
     if (changes.businessSlug !== undefined) {
       let target = null;
       if (changes.businessSlug !== null) {
-        const [[b]] = await conn.query('SELECT id, slug FROM businesses WHERE slug = ? AND is_active = TRUE', [changes.businessSlug]);
+        // Locking (current) read: waits for a concurrent business change and sees its result, so
+        // an enquiry is never classified into a business deactivated meanwhile (TiDB plain reads
+        // use the transaction's start snapshot). Single table, plain FOR UPDATE.
+        const [[b]] = await conn.query('SELECT id, slug FROM businesses WHERE slug = ? AND is_active = TRUE FOR UPDATE', [changes.businessSlug]);
         if (!b) throw validationError('businessSlug', 'Unknown business');
         target = b;
       }

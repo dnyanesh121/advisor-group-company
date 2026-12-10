@@ -275,4 +275,54 @@ describe('locking reads: admin user changes after a lock wait (MySQL 8 and TiDB)
     expect(res.body.data).toMatchObject({ id: t.id, name: 'Race Grants Renamed', businesses: ['insurance'] });
     expect(await h.auditRows(pool, 'user.updated', t.id)).toHaveLength(1);
   });
+  test('PUT grants that waited for the row lock audits the grants committed meanwhile as "from", and returns the new grants', async () => {
+    const t = await h.createUser(pool, { email: 'race-setgrants@test.local', name: 'Race Set Grants', role: 'admin', businesses: ['loans'] });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      {
+        lockSql: lockUser,
+        lockParams: [t.id],
+        writes: [
+          ['DELETE FROM admin_business_access WHERE admin_id = (SELECT id FROM admin_users WHERE public_id = ?)', [t.id]],
+          [
+            "INSERT INTO admin_business_access (admin_id, business_id) SELECT u.id, b.id FROM admin_users u, businesses b WHERE u.public_id = ? AND b.slug = 'insurance'",
+            [t.id],
+          ],
+        ],
+      },
+      (p) => h.as(h.makeApp(p), s.super).put(`/users/${t.id}/businesses`).send({ businesses: ['real-estate'] }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ id: t.id, businesses: ['real-estate'] });
+    const audit = await h.auditRows(pool, 'user.grants_changed', t.id);
+    expect(audit.map((a) => a.changes)).toEqual([{ from: ['insurance'], to: ['real-estate'] }]);
+  });
+});
+
+describe('locking reads: business changes after a lock wait (MySQL 8 and TiDB)', () => {
+  const lockBusiness = 'SELECT id FROM businesses WHERE slug = ? FOR UPDATE';
+
+  test('PATCH that waited for the row lock sees the committed rename: a no-op, no audit row, current values returned', async () => {
+    await h.as(app, s.super).post('/businesses').send({ slug: 'race-co', name: 'Race Co', sortOrder: 20 });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      { lockSql: lockBusiness, lockParams: ['race-co'], writes: [["UPDATE businesses SET name = 'Race Co Renamed', sort_order = 21 WHERE slug = 'race-co'"]] },
+      (p) => h.as(h.makeApp(p), s.super).patch('/businesses/race-co').send({ name: 'Race Co Renamed' }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ slug: 'race-co', name: 'Race Co Renamed', isActive: true, sortOrder: 21 });
+    expect(await h.auditRows(pool, 'business.updated', 'race-co')).toHaveLength(0);
+  });
+
+  test('PATCH that waited for the row lock audits the committed value as "from"', async () => {
+    await h.as(app, s.super).post('/businesses').send({ slug: 'race-co-two', name: 'Race Co Two', sortOrder: 22 });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      { lockSql: lockBusiness, lockParams: ['race-co-two'], writes: [["UPDATE businesses SET sort_order = 23 WHERE slug = 'race-co-two'"]] },
+      (p) => h.as(h.makeApp(p), s.super).patch('/businesses/race-co-two').send({ sortOrder: 24 }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.data.sortOrder).toBe(24);
+    expect((await h.auditRows(pool, 'business.updated', 'race-co-two')).map((a) => a.changes)).toEqual([{ sortOrder: { from: 23, to: 24 } }]);
+  });
 });

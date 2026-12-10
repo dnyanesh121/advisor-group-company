@@ -665,7 +665,7 @@
         ],
         "responses": {
           "200": {
-            "description": "UTF-8 CSV with BOM. Columns: Enquiry ID, Created At (UTC), Business, Status, Name, Mobile, Email, Subject, Message, Assignee, Latest SMS Status. Cells starting with = + - @ tab or CR are prefixed with a single quote. Every export is audited (`enquiry.exported`, filters and row count only). Date-only `from` / `to` are whole calendar days in India Standard Time (Asia/Kolkata); `Created At (UTC)` stays in UTC.",
+            "description": "UTF-8 CSV with BOM. Columns: Enquiry ID, Created At (UTC), Business, Status, Name, Mobile, Email, Subject, Message, Assignee, Latest SMS Status. Cells starting with = + - @ tab or CR are prefixed with a single quote. Every export is audited (`enquiry.exported`, filters and row count only); a download that stops part-way adds `enquiry.export_incomplete` (rows written and reason). Date-only `from` / `to` are whole calendar days in India Standard Time (Asia/Kolkata); `Created At (UTC)` stays in UTC.",
             "headers": {
               "Content-Disposition": {
                 "schema": {
