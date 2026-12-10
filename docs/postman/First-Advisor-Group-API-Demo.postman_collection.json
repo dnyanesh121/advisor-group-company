@@ -1,0 +1,929 @@
+{
+  "info": {
+    "_postman_id": "2ccf4b34-195c-50ba-9e38-e8e5fd6d1eb6",
+    "name": "First Advisor Group - API Demo",
+    "description": "Demonstration requests for the First Advisor Group Node.js backend (`backend-mysql`).\n\n* **Local demo backend only.** A collection-level pre-request script refuses to send to hosted/production hosts.\n* Authentication is the real cookie session plus `X-CSRF-Token` header. There are no Bearer tokens.\n* No CSV export, no SMS retry, no user/business administration, no delete requests.\n* See `docs/postman/DEMO-GUIDE.md` in the repository for setup and the running order.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Safety guard: this collection is for a LOCAL demo backend only.",
+          "// It refuses to send anything to the production API host.",
+          "const base = String(pm.variables.get('baseUrl') || '');",
+          "if (!base) {",
+          "  throw new Error('Set baseUrl (collection variable or environment), for example http://localhost:5000).');",
+          "}",
+          "if (/onrender\\.com|netlify\\.app|firstadvisor/i.test(base)) {",
+          "  if (pm.execution && pm.execution.skipRequest) pm.execution.skipRequest();",
+          "  throw new Error('Refusing to send: baseUrl points at a hosted/production server. Use the local demo backend.');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000",
+      "type": "string",
+      "description": "Local backend only. The pre-request guard refuses hosted/production hosts."
+    },
+    {
+      "key": "adminEmail",
+      "value": "",
+      "type": "string",
+      "description": "Your LOCAL admin's email. Set it in the environment's Current value, not here."
+    },
+    {
+      "key": "adminPassword",
+      "value": "",
+      "type": "secret",
+      "description": "Your LOCAL admin's password. Set it in the environment's Current value (type secret), never in the collection."
+    },
+    {
+      "key": "enquiryId",
+      "value": "",
+      "type": "string",
+      "description": "Public id (UUID) of the demo enquiry. Filled by P1 Submit a public enquiry (or E1 List enquiries)."
+    },
+    {
+      "key": "cookieName",
+      "value": "fa_admin_sid",
+      "type": "string",
+      "description": "Must equal SESSION_COOKIE_NAME in the backend .env."
+    },
+    {
+      "key": "csrfToken",
+      "value": "",
+      "type": "secret",
+      "description": "Set by A1 Admin login; cleared by A3 Logout. Sent as X-CSRF-Token."
+    },
+    {
+      "key": "previousSessionCookie",
+      "value": "",
+      "type": "secret",
+      "description": "Set by A1; replayed once by A5 to prove logout is server-side, then cleared."
+    }
+  ],
+  "item": [
+    {
+      "name": "Authentication & Sessions",
+      "description": "Cookie-based admin sessions (no Bearer tokens anywhere).\n\n* `POST /api/v1/admin/auth/login` sets an **HttpOnly, SameSite=Strict** session cookie (name from `SESSION_COOKIE_NAME`; `fa_admin_sid` locally, `__Host-fa_admin_sid` in production) and returns a **CSRF token** in the body. Postman's cookie jar stores and resends the cookie automatically; the login test script stores the CSRF token in `{{csrfToken}}`.\n* Every non-GET admin request must send `X-CSRF-Token: {{csrfToken}}`.\n* Sessions end after **30 min idle** or **8 h absolute**, on logout, on logout-all, on password change, or when the user is deactivated.\n\nRun A1 and A2 first, the other folders next, then A3–A5 at the end of the demo.",
+      "item": [
+        {
+          "name": "A1 Admin login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/auth/login"
+            },
+            "description": "**Demonstrates:** password login that creates a server-side session.\n\n**Body:** `{ \"email\", \"password\" }`, strict: any other field is rejected with 400 `Unknown field`.\n\n**Success (200):**\n```json\n{ \"success\": true, \"data\": {\n  \"user\": { \"id\": \"<uuid>\", \"email\": \"...\", \"name\": \"...\", \"role\": \"super_admin\", \"mustChangePassword\": false },\n  \"permissions\": [\"enquiries.read\", \"enquiries.update\", \"...\"],\n  \"businesses\": [{ \"slug\": \"loans\", \"name\": \"Loans\" }],\n  \"csrfToken\": \"<random>\" } }\n```\nplus a `Set-Cookie` header with the session cookie (HttpOnly, SameSite=Strict, Max-Age 8 h).\n\nExplain: only a SHA-256 hash of the cookie value is stored in the database; the password is argon2-hashed; a wrong password, an unknown email and an inactive user all get the same 401 (no account enumeration); 5 failures lock the account for 15 min; at most 10 login attempts per 15 min per IP.\n\n**Writes:** a session row, a login-attempt row and an `auth.login_success` audit row.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('success with profile, permissions and csrfToken', () => {",
+                  "  pm.expect(body.success).to.equal(true);",
+                  "  pm.expect(body.data.user).to.include.keys('id', 'email', 'name', 'role', 'mustChangePassword');",
+                  "  pm.expect(body.data.permissions).to.be.an('array');",
+                  "  pm.expect(body.data.csrfToken).to.be.a('string');",
+                  "});",
+                  "if (body && body.data) {",
+                  "  pm.collectionVariables.set('csrfToken', body.data.csrfToken);",
+                  "  if (body.data.user && body.data.user.mustChangePassword) {",
+                  "    console.warn('This account still has a temporary password: only /auth/me, /auth/change-password and /auth/logout work until it is changed.');",
+                  "  }",
+                  "}",
+                  "// Keep a copy of the session cookie value only to prove server-side revocation after logout (request A5).",
+                  "const cookieName = pm.variables.get('cookieName') || 'fa_admin_sid';",
+                  "const sid = pm.cookies.get(cookieName);",
+                  "pm.test('session cookie \"' + cookieName + '\" was set (HttpOnly; stored by Postman\\'s cookie jar)', () => pm.expect(sid, 'No cookie: check SESSION_COOKIE_NAME / cookieName, and that baseUrl is http://localhost').to.be.a('string'));",
+                  "if (sid) pm.collectionVariables.set('previousSessionCookie', sid);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A2 Current session (auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/auth/me"
+            },
+            "description": "**Demonstrates:** the cookie alone authenticates the request; no token header is needed for GET.\n\n**Success (200):** the same profile as the login response, including the same `csrfToken` (useful after a page reload in a future admin UI).\n\n**Read-only** (at most refreshes the session's last-activity time, once per minute)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('same profile and csrfToken as the login response', () => {",
+                  "  pm.expect(body.success).to.equal(true);",
+                  "  pm.expect(body.data.csrfToken).to.equal(pm.variables.get('csrfToken'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A3 Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}",
+                "description": "Synchronizer CSRF token from the login (or /auth/me) response. Required on every non-GET admin request."
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/auth/logout"
+            },
+            "description": "**Demonstrates:** logout revokes the session **on the server**, not just in the client.\n\nNeeds the cookie and `X-CSRF-Token`. **Success (200):** `{ \"success\": true }`; the response clears the cookie in Postman's cookie jar.\n\n**Writes:** marks this session revoked (`revoked_at`) and an `auth.logout` audit row. Nothing is deleted."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK { success: true }', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().success).to.equal(true);",
+                  "});",
+                  "pm.collectionVariables.unset('csrfToken');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A4 Access after logout",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/auth/me"
+            },
+            "description": "**Demonstrates:** after logout, the same request that worked in A2 is refused.\n\n**Expected (401):** `{ \"success\": false, \"message\": \"Authentication required\", \"requestId\": \"...\" }`"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Authentication required', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().message).to.equal('Authentication required');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A5 Access after logout: replay the old session cookie",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{cookieName}}={{previousSessionCookie}}",
+                "description": "Replays the revoked session cookie captured by A1."
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/enquiries"
+            },
+            "description": "**Demonstrates:** the old cookie value is dead on the server. This request turns off Postman's cookie jar and sends the cookie value captured at login (`{{previousSessionCookie}}`) by hand, as an attacker who copied it would.\n\n**Expected (401):** `Authentication required`. The session row is revoked, so the token no longer works anywhere.\n\nRead-only. The test script then removes the captured value from the collection variables."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const old = pm.variables.get('previousSessionCookie');",
+                  "if (!old) throw new Error('Run \"A1 Admin login\" first (it records the cookie value this request replays).');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Authentication required', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().message).to.equal('Authentication required');",
+                  "});",
+                  "",
+                  "// The revoked token is useless now; forget it.",
+                  "pm.collectionVariables.unset('previousSessionCookie');"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Public Enquiry",
+      "description": "The public website forms call `POST /api/contact` (legacy path) or its alias `POST /api/v1/enquiries`. No login, no cookies.\n\n* Allowed browser origins only (`CORS_PUBLIC_ORIGINS`); Postman sends no `Origin` header, which the API allows (like curl).\n* **Rate limit: 5 submissions per 10 minutes per IP, including invalid ones.** This folder plus the public validation examples use 3 of the 5. If you get 429, wait 10 minutes or restart the local server.\n* SMS: the submission records an outbox row as `skipped` (SMS is disabled); no SMS is ever sent.",
+      "item": [
+        {
+          "name": "P0 Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health"
+            },
+            "description": "**Demonstrates:** the API is up and can reach the database.\n\n**Success (200):** `{ \"status\": \"ok\", \"db\": \"ok\" }`. If the database is down: 503 `{ \"status\": \"error\", \"db\": \"unavailable\" }` with no error details.\n\nRead-only."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 and database ok', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.eql({ status: 'ok', db: 'ok' });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "P1 Submit a public enquiry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/contact"
+            },
+            "description": "**Demonstrates:** the website contact form submission, stored in one database transaction.\n\n**Body** (fictional demo data only): `name` 2–100 chars, `mobile` exactly 10 digits, `email` required, `subject` optional (≤150), `message` required (≤2000), `interest` optional and must exactly match an active business name (`Insurance`, `Mutual Funds`, `Loans`, `Real Estate`, `Web and Digital`). Unknown fields are ignored.\n\n**Success (201):** `{ \"success\": true, \"data\": { \"id\": \"<uuid>\", \"createdAt\": \"...\" } }`. Nothing the visitor typed is echoed back. The test script stores the id in `{{enquiryId}}` for the Enquiry Management folder.\n\nThe enquiry is created with status `new` and mapped to the **Loans** business because of `interest`.\n\n**Creates data:** one enquiry row and one SMS outbox row (status `skipped`, reason `sms_disabled`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Demo Visitor\",\n  \"mobile\": \"9000012345\",\n  \"email\": \"demo.visitor@example.com\",\n  \"interest\": \"Loans\",\n  \"subject\": \"Demo enquiry\",\n  \"message\": \"This is a demonstration enquiry created from Postman. No real customer data.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('returns only id and createdAt (no personal data echoed)', () => {",
+                  "  pm.expect(body.success).to.equal(true);",
+                  "  pm.expect(Object.keys(body.data).sort()).to.eql(['createdAt', 'id']);",
+                  "});",
+                  "if (body && body.data && body.data.id) pm.collectionVariables.set('enquiryId', body.data.id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Enquiry Management",
+      "description": "Staff API for enquiries under `/api/v1/admin`. Requires a logged-in session (run **A1** first).\n\n* Permissions by role: `enquiries.read` (list, detail, notes), `enquiries.update` (status, assignee, notes).\n* **Company scope:** a company admin only sees enquiries of businesses they are granted; a super admin sees all, including Unassigned. An out-of-scope enquiry answers 404 (its existence is not revealed).\n* Every change is written to the audit log in the same transaction.",
+      "item": [
+        {
+          "name": "E1 List enquiries",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/enquiries?page=1&limit=20&sort=createdAt:desc"
+            },
+            "description": "**Demonstrates:** scoped, paginated listing with filters.\n\nOptional query parameters: `status` (`new|in_progress|closed|spam`), `business` (slug, or `unassigned` for super admins), `assignedTo` (user uuid), `from`/`to` (dates), `q` (search in name, mobile, email, subject, message; 1–100 chars), `page`, `limit` (1–100), `sort` (`createdAt:desc|createdAt:asc`). Unknown parameters → 400.\n\n**Success (200):** `{ \"success\": true, \"data\": [ { \"id\", \"name\", \"mobile\", \"email\", \"subject\", \"message\", \"business\": { \"slug\", \"name\" } | null, \"status\", \"assignedTo\", \"latestSms\", \"createdAt\", \"updatedAt\" } ], \"meta\": { \"page\": 1, \"limit\": 20, \"total\": n } }`. Soft-deleted enquiries never appear.\n\nIf `{{enquiryId}}` is empty, the test script fills it with the first listed enquiry. Read-only."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with data[] and meta', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.success).to.equal(true);",
+                  "  pm.expect(b.data).to.be.an('array');",
+                  "  pm.expect(b.meta).to.include.keys('page', 'limit', 'total');",
+                  "});",
+                  "const b = pm.response.json();",
+                  "if (!pm.variables.get('enquiryId') && b.data && b.data.length) {",
+                  "  pm.collectionVariables.set('enquiryId', b.data[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E2 Enquiry details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/enquiries/{{enquiryId}}"
+            },
+            "description": "**Demonstrates:** one enquiry by its public id (a random UUID, never the database row number).\n\n**Success (200):** `{ \"success\": true, \"data\": { ...same fields as a list item... } }`. Another company's or a soft-deleted enquiry → 404 `Not found`.\n\nRead-only."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('enquiryId')) {",
+                  "  throw new Error('enquiryId is empty: run \"P1 Submit a public enquiry\" or \"E1 List enquiries\" first.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with the enquiry', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.id).to.equal(pm.variables.get('enquiryId'));",
+                  "  pm.expect(d).to.include.keys('name', 'mobile', 'email', 'subject', 'message', 'business', 'status', 'assignedTo', 'latestSms', 'createdAt', 'updatedAt');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E3 Update enquiry status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}",
+                "description": "Synchronizer CSRF token from the login (or /auth/me) response. Required on every non-GET admin request."
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/enquiries/{{enquiryId}}"
+            },
+            "description": "**Demonstrates:** a status change with permission check, CSRF check, row lock and audit.\n\n**Body:** at least one of `statusCode` (`new|in_progress|closed|spam`), `assignedAdminId` (uuid or null), `businessSlug` (super admin only). Strict: other fields → 400 `Unknown field`.\n\n**Success (200):** `{ \"success\": true, \"data\": { ...the enquiry..., \"status\": \"in_progress\" } }`. Setting the status it already has is a no-op (200, no audit row).\n\n**Modifies data:** the enquiry's status, plus an `enquiry.status_changed` audit row (from → to). Run it only against the local demo database.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"statusCode\": \"in_progress\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('enquiryId')) {",
+                  "  throw new Error('enquiryId is empty: run \"P1 Submit a public enquiry\" or \"E1 List enquiries\" first.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 and status in_progress', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.status).to.equal('in_progress');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E4 Add enquiry note",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}",
+                "description": "Synchronizer CSRF token from the login (or /auth/me) response. Required on every non-GET admin request."
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/enquiries/{{enquiryId}}/notes"
+            },
+            "description": "**Demonstrates:** an internal staff note on an enquiry.\n\n**Body:** `{ \"note\": \"...\" }`, 1–2000 characters after trimming. Strict body.\n\n**Success (201):** `{ \"success\": true, \"data\": { \"id\": \"<n>\", \"note\": \"...\", \"createdAt\": \"...\" } }`. The audit row records only the note id, never the note text.\n\n**Creates data:** one note row and an `enquiry.note_added` audit row (local demo database only).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Demo note: called the visitor back (demonstration only).\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('enquiryId')) {",
+                  "  throw new Error('enquiryId is empty: run \"P1 Submit a public enquiry\" or \"E1 List enquiries\" first.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 with the new note', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d).to.include.keys('id', 'note', 'createdAt');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E5 List enquiry notes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/enquiries/{{enquiryId}}/notes"
+            },
+            "description": "**Demonstrates:** reading the notes, oldest first, with their author.\n\n**Success (200):** `{ \"success\": true, \"data\": [ { \"id\", \"note\", \"author\": { \"id\", \"name\" }, \"createdAt\" } ] }`. Read-only."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('enquiryId')) {",
+                  "  throw new Error('enquiryId is empty: run \"P1 Submit a public enquiry\" or \"E1 List enquiries\" first.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with notes[]', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Validation & Security",
+      "description": "Safe negative examples. None of them changes data, except that rejected login and public requests are counted for rate limiting and recorded as failed login attempts.\n\nV1–V3 need no session. V4–V9 need a logged-in session (run **A1** first); they are all rejected before anything is written.",
+      "item": [
+        {
+          "name": "V1 Public enquiry with invalid fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/contact"
+            },
+            "description": "**Demonstrates:** server-side field validation (the same rules and messages as the website form).\n\n**Expected (400):**\n```json\n{ \"success\": false, \"message\": \"Validation failed\", \"errors\": [\n  { \"field\": \"name\",    \"message\": \"Name must be at least 2 characters\" },\n  { \"field\": \"mobile\",  \"message\": \"Mobile must be exactly 10 digits\" },\n  { \"field\": \"email\",   \"message\": \"Enter a valid email address\" },\n  { \"field\": \"message\", \"message\": \"Message is required\" } ], \"requestId\": \"...\" }\n```\nNothing is stored. Counts towards the public rate limit (5 per 10 min per IP).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"A\",\n  \"mobile\": \"98765 4321\",\n  \"email\": \"not-an-email\",\n  \"message\": \"   \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "",
+                  "const fields = pm.response.json().errors.map((e) => e.field);",
+                  "pm.test('one error per invalid field', () => pm.expect(fields).to.include.members(['name', 'mobile', 'email', 'message']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "V2 Public enquiry with unknown interest",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/contact"
+            },
+            "description": "**Demonstrates:** `interest` must exactly match an active business name; anything else is refused instead of guessed.\n\n**Expected (400):** `errors: [{ \"field\": \"interest\", \"message\": \"Unknown interest\" }]`. Nothing is stored (the check runs inside the transaction). Counts towards the public rate limit.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Demo Visitor\",\n  \"mobile\": \"9000012345\",\n  \"email\": \"demo.visitor@example.com\",\n  \"interest\": \"Gold Loans\",\n  \"message\": \"Validation demo.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test('interest rejected', () => pm.expect(pm.response.json().errors[0].field).to.equal('interest'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "V3 Enquiry list without a session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/enquiries"
+            },
+            "description": "**Demonstrates:** deny by default. This request turns off Postman's cookie jar, so no session cookie is sent.\n\n**Expected (401):** `{ \"success\": false, \"message\": \"Authentication required\" }`. Read-only."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "V4 Login with wrong credentials",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/auth/login"
+            },
+            "description": "**Demonstrates:** a failed login gives one generic answer, whatever the reason.\n\nUses a non-existent demo address on purpose, so it can never lock the real demo account (5 failures lock an account for 15 minutes).\n\n**Expected (401):** `{ \"success\": false, \"code\": \"INVALID_CREDENTIALS\", \"message\": \"Invalid email or password\" }`. Recorded as a failed login attempt; counts towards the login rate limit (10 per 15 min per IP).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"nobody@example.invalid\",\n  \"password\": \"not-the-password-123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "V5 Status update without CSRF token",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/enquiries/{{enquiryId}}"
+            },
+            "description": "**Demonstrates:** CSRF protection. Same request as E3 but without the `X-CSRF-Token` header (the session cookie is still sent).\n\n**Expected (403):** `{ \"success\": false, \"code\": \"CSRF_INVALID\", \"message\": \"Invalid CSRF token\" }`. The check runs before the handler, so nothing changes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"statusCode\": \"closed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('enquiryId')) {",
+                  "  throw new Error('enquiryId is empty: run \"P1 Submit a public enquiry\" or \"E1 List enquiries\" first.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));",
+                  "",
+                  "pm.test('CSRF_INVALID', () => pm.expect(pm.response.json().code).to.equal('CSRF_INVALID'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "V6 Status update with an invalid status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}",
+                "description": "Synchronizer CSRF token from the login (or /auth/me) response. Required on every non-GET admin request."
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/enquiries/{{enquiryId}}"
+            },
+            "description": "**Demonstrates:** admin input validation: only `new`, `in_progress`, `closed`, `spam` are accepted.\n\n**Expected (400):** `Validation failed` with an error on `statusCode`. Nothing changes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"statusCode\": \"done\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('enquiryId')) {",
+                  "  throw new Error('enquiryId is empty: run \"P1 Submit a public enquiry\" or \"E1 List enquiries\" first.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "V7 Mass-assignment attempt (unknown field)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}",
+                "description": "Synchronizer CSRF token from the login (or /auth/me) response. Required on every non-GET admin request."
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/enquiries/{{enquiryId}}"
+            },
+            "description": "**Demonstrates:** strict request bodies. A field that is not part of the API (`deletedAt` here) is refused, and the error never repeats the field name the client sent.\n\n**Expected (400):** `errors: [{ \"field\": \"(body)\", \"message\": \"Unknown field\" }]`. The whole request is rejected, so `statusCode` is not applied either. Nothing changes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"statusCode\": \"new\",\n  \"deletedAt\": \"2020-01-01T00:00:00Z\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('enquiryId')) {",
+                  "  throw new Error('enquiryId is empty: run \"P1 Submit a public enquiry\" or \"E1 List enquiries\" first.');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "",
+                  "pm.test('Unknown field', () => pm.expect(pm.response.json().errors.map((e) => e.message)).to.include('Unknown field'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "V8 Enquiry details with a malformed id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/enquiries/12345"
+            },
+            "description": "**Demonstrates:** ids are validated before any database access; sequential numbers cannot be guessed because public ids are UUIDs.\n\n**Expected (400):** `errors: [{ \"field\": \"id\", \"message\": \"Must be a UUID\" }]`. Read-only."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "V9 SQL injection text in search",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/enquiries?q=%27%20OR%201%3D1%20--"
+            },
+            "description": "**Demonstrates:** user input is always sent to the database as a bound parameter and treated as plain text. The search looks for enquiries literally containing `' OR 1=1 --`; it does not return every row and does not cause an error.\n\n**Expected (200):** a normal (usually empty) list. Read-only."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: treated as text', () => pm.response.to.have.status(200));",
+                  "pm.test('no rows match the literal text (in a demo database)', () => pm.expect(pm.response.json().meta.total).to.equal(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
