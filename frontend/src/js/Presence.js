@@ -5,5 +5,8 @@ export const legend = [
   // { id: 'cross',  label: 'Cross-Border Business', color: '#0d86c9' },
 ];
 
+// Only verified details: the cities are those pinned on the map image (assets/MapImg/india-map.png)
+// and the offices named here are the ones listed, with full addresses, in
+// components/ContactUs/Offices.jsx. Do not add cities, addresses or numbers that are not verified.
 export const description =
-  'Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet dolore magna aliquam erat volutpat. Ut wisi enim ad minim veniam, quis nostrud exerci tation ullamcorper suscipit lobortis nisl ut aliquip ex ea commodo consequat. Duis autem vel eum iriure dolor in hendrerit in vulputate velit esse molestie consequat.';
+  'First Advisors serves customers across India through offices in Mumbai, New Delhi, Noida, Jaipur, Patna, Ranchi, Dhanbad and Kolkata. Our corporate office is in Malad East, Mumbai, our registered office is in Dhanbad, Jharkhand, and our zonal office is at Netaji Subhash Place, Pitampura, Delhi. Full addresses and phone numbers are listed on our Contact Us page.';

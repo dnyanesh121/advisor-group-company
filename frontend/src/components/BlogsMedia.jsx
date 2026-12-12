@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import blogs from '../js/Blogs';
 import '../css/BlogsMedia.css';
 
@@ -10,7 +11,7 @@ export default function BlogsMedia() {
 
       <div className="blogs__grid">
         {blogs.map((b) => (
-          <a key={b.id} href={b.href} className="blog-card">
+          <Link key={b.id} to={b.href} className="blog-card">
             <div className="blog-card__img">
               <img
                 src={b.image}
@@ -23,7 +24,7 @@ export default function BlogsMedia() {
               <h3>{b.title}</h3>
               <p title={b.desc}>{b.desc}</p>
             </div>
-          </a>
+          </Link>
         ))}
       </div>
     </section>

@@ -6,15 +6,38 @@ import personalLoanImg from '../../assets/LoanImg/Personal.png';
 import businessLoanImg from '../../assets/LoanImg/Business.png';
 import loanPropertyImg from "../../assets/LoanImg/LoanProperty.png";
  
-const DESC =
-  'Lorem ipsum dolor sit amet, consectetuer adipiscing elit, sed diam nonummy nibh euismod tincidunt ut laoreet.';
-
+// Card text is general information only: no rates, fees, approval timelines, eligibility
+// promises or lender names (those depend on the lender and are not confirmed here).
 // Naya loan add karna ho to bas yahan ek object jod do — scroll apne aap ban jayega
 const LOANS = [
-  { id: 'home', title: 'Home Loan', desc: DESC, image: homeLoanImg, applyHref: '/loans/home/apply', moreHref: '/loans/home' },
-  { id: 'personal', title: 'Personal Loan', desc: DESC, image: personalLoanImg, applyHref: '/loans/personal/apply', moreHref: '/loans/personal' },
-  { id: 'business', title: 'Business Loan', desc: DESC, image: businessLoanImg, applyHref: '/loans/business/apply', moreHref: '/loans/business' },
-  { id: 'loan against property', title: 'Loan Against Property', desc: DESC, image: loanPropertyImg, applyHref: '/loans/personal/apply', moreHref: '/loans/personal' },
+  {
+    id: 'home',
+    title: 'Home Loan',
+    desc:
+      'Finance the purchase or construction of your home and repay it in instalments over a long tenure. We help you understand the options, documents and costs involved so you can compare offers with confidence. Approval and terms depend on the lender.',
+    image: homeLoanImg,
+  },
+  {
+    id: 'personal',
+    title: 'Personal Loan',
+    desc:
+      'An unsecured loan for planned or urgent needs such as medical bills, education, travel or a family event. Borrow only what you can comfortably repay, and check the total cost, charges and repayment schedule before you sign.',
+    image: personalLoanImg,
+  },
+  {
+    id: 'business',
+    title: 'Business Loan',
+    desc:
+      'Funds for working capital, inventory, equipment or expansion. We help you prepare business and financial documents and understand the repayment terms. Eligibility, amount and pricing are decided by the lender.',
+    image: businessLoanImg,
+  },
+  {
+    id: 'loan-against-property',
+    title: 'Loan Against Property',
+    desc:
+      'Raise funds by pledging a residential or commercial property you own, for business or personal needs. Your property remains the security until the loan is repaid, so plan repayments carefully and read all terms before borrowing.',
+    image: loanPropertyImg,
+  },
 ];
 
 export default function LoanProducts({ loans = LOANS }) {
@@ -67,16 +90,14 @@ export default function LoanProducts({ loans = LOANS }) {
         )}
 
         <div className="loans__track" ref={trackRef}>
-          {loans.map(({ id, title, desc, image, applyHref, moreHref }) => (
+          {loans.map(({ id, title, desc, image }) => (
             <article key={id} className="loan-card">
               <img src={image} alt="" className="loan-card__img" />
               <div className="loan-card__body">
                 <h3 className="loan-card__title">{title}</h3>
                 <p className="loan-card__desc">{desc}</p>
-                {/* <div className="loan-card__actions">
-                  <a href={applyHref} className="loan-btn loan-btn--solid">Apply Now</a>
-                  <a href={moreHref} className="loan-btn loan-btn--outline">View More</a>
-                </div> */}
+                {/* Apply / View More buttons are hidden until real loan pages exist
+                    (there are no /loans/<type> routes yet). */}
               </div>
             </article>
           ))}

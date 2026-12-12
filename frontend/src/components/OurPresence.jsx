@@ -14,7 +14,7 @@ export default function OurPresence() {
         <div className="presence__map">
           <img
             src={MapImg}
-            alt="Map of India showing our offices in Jaipur, Noida, Patna, Ranchi, Dhanbad, Kolkata and Mumbai"
+            alt="Map of India showing our offices in Mumbai, New Delhi, Noida, Jaipur, Patna, Ranchi, Dhanbad and Kolkata"
           />
         </div>
 
