@@ -101,7 +101,9 @@ curl -s https://<api-domain>/health          # {"status":"ok","db":"ok"}
 journalctl -u fa-api -n 50 --no-pager        # "server started", no "fatal"
 ```
 
-Then one test enquiry from the website (mark it as a test) and the checks in
+Then the read-only verifier (any machine):
+`deploy/aws/scripts/verify-production.sh --api https://<api-domain> --frontend https://advisor-group-company.netlify.app`
+(all checks must pass), one test enquiry from the website (mark it as a test) and the checks in
 `DEPLOYMENT_AWS.md` section 10.
 
 ## 6. Frontend: point back at Render (only during the cutover window)
@@ -116,6 +118,8 @@ Possible only while the Render service still runs and uses the same TiDB databas
 3. Or, faster: Netlify → Deploys → the last deploy before the cutover → **Publish deploy**
    (instant rollback to that build).
 4. Check the live site: submit a test enquiry; the browser's network tab shows the Render URL.
+5. `verify-production.sh --api https://advisor-group-mysql-api.onrender.com --frontend https://advisor-group-company.netlify.app`
+   must pass (CSP and bundle name the Render URL again).
 
 After Render is retired this path no longer exists: fix forward on AWS (sections 1–4).
 

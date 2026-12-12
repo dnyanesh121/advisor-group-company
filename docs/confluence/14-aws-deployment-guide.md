@@ -24,7 +24,8 @@
 | Region, account, instance type, domain, access model | ❌ Decision pending |
 | EC2, security group, Elastic IP, IAM role, Secrets Manager, CloudWatch, SNS, DNS | ❌ Not created |
 | TiDB Cloud access for EC2, new least-privilege accounts, backup verification | ❌ Not done |
-| Staging rehearsal on real AWS | ❌ Not done |
+| Staging environment | Not planned: direct production deployment (AWS-12 closed); replaced by zero-traffic validation on the production instance |
+| Go-live runbook with approval gates; read-only production verifier | ✅ Prepared (`GO_LIVE_PRODUCTION.md`, `verify-production.sh`; verifier 23/23 against the current Render API) |
 
 ## 14.2 Target architecture
 
@@ -100,4 +101,4 @@ journald → rsyslog (`fa-api` lines only, unchanged JSON) → `/var/log/fa-api/
 
 ## 14.9 Open decisions (summary)
 
-AWS-0 account · AWS-1 region · AWS-2 instance · AWS-3 domain · AWS-4 TLS (proposed nginx + Let's Encrypt) · AWS-5 access (proposed SSM only) · AWS-6 who deploys / later OIDC+SSM automation · AWS-7 RPO/RTO · AWS-9 incident roles · AWS-10 alerts/retention · AWS-11 rotation · AWS-12 staging · AWS-13 session revocation · AWS-16 TiDB access path · AWS-17 Render retirement · DB-1 least-privilege accounts. Full register: `DEPLOYMENT_AWS.md` §12 and page 16.
+AWS-0 account · AWS-1 region · AWS-2 instance · AWS-3 domain · AWS-4 TLS (proposed nginx + Let's Encrypt) · AWS-5 access (proposed SSM only) · AWS-6 who deploys / later OIDC+SSM automation · AWS-7 RPO/RTO · AWS-9 incident roles · AWS-10 alerts/retention · AWS-11 rotation · AWS-12 staging (closed: none) · AWS-13 session revocation · AWS-16 TiDB access path · AWS-17 Render retirement · DB-1 least-privilege accounts. Full register: `DEPLOYMENT_AWS.md` §12 and page 16.

@@ -47,8 +47,10 @@ jobs:
         run: |
           git archive --format=tar.gz --prefix=fa-api/ -o "fa-api-${SHA}.tar.gz" "${SHA}:backend-mysql"
           sha256sum "fa-api-${SHA}.tar.gz" > "fa-api-${SHA}.tar.gz.sha256"
-          tar -tzf "fa-api-${SHA}.tar.gz" | grep -qx 'fa-api/src/server.js'
-          if tar -tzf "fa-api-${SHA}.tar.gz" | grep -E '/\.env($|\.)' | grep -v '\.env\.example$'; then
+          # Listing read from a file, not a pipe: "tar | grep -q" fails at random under pipefail.
+          tar -tzf "fa-api-${SHA}.tar.gz" > "${RUNNER_TEMP}/release-files.txt"
+          grep -qx 'fa-api/src/server.js' "${RUNNER_TEMP}/release-files.txt"
+          if grep -E '/\.env($|\.)' "${RUNNER_TEMP}/release-files.txt" | grep -v '\.env\.example$'; then
             echo "::error::an .env file is in the archive"; exit 1
           fi
           cat "fa-api-${SHA}.tar.gz.sha256"

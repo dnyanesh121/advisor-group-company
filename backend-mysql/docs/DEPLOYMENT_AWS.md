@@ -345,7 +345,10 @@ The app writes no files (logs go to stdout).
 
 ## 8. First deployment
 
-Everything below is **Proposed** and must be rehearsed on a staging instance first (AWS-12).
+Everything below is **Proposed**. The deployment goes **directly to production** (no staging
+instance, decision AWS-12); the exact go-live order, approval gates, zero-traffic validation and
+rollback triggers are in [`GO_LIVE_PRODUCTION.md`](GO_LIVE_PRODUCTION.md), which takes precedence
+over this summary.
 Every step was rehearsed locally in a disposable Ubuntu 24.04 systemd container against a local
 TLS-only TiDB v8.5.3 (Verified, 2026-12-12): deploy, migration gate, migrations, automatic
 rollback of a broken release, manual rollback, checksum refusal, graceful stop.
@@ -455,6 +458,11 @@ access decisions that do not exist yet.
 
 ## 10. Verification after a deployment
 
+Most external checks are automated, read-only, by
+`deploy/aws/scripts/verify-production.sh --api https://<api-domain> --ip <elastic-ip>` (also
+installed as `/opt/fa-api/bin/verify-production.sh`; add `--frontend <website>` after the Netlify
+cutover). It sends only GET and CORS-preflight requests.
+
 | Check | Expected |
 |---|---|
 | `systemctl status fa-api` | `active (running)` |
@@ -512,7 +520,7 @@ production deployment.
 | **AWS-9** | Incident severity, on-call contacts, customer communication | before go-live |
 | **AWS-10** | Log retention, alarm recipients, external health check | before go-live |
 | **AWS-11** | Secret rotation; whether the instance role may read the migration secret | before go-live |
-| **AWS-12** | Staging instance for rehearsal (strongly recommended) | before go-live |
+| **AWS-12** | Staging instance. **Closed 2026-12-12: none; the owner chose a direct production deployment.** Replaced by the local systemd rehearsal, zero-traffic validation on the production instance and Netlify rollback (`GO_LIVE_PRODUCTION.md` section 0) | closed |
 | **AWS-13** | Emergency procedure to end all admin sessions | before go-live |
 | **AWS-14** | Node 24 upgrade before Node 22 end of life (2027-04-30) | by 2027-03 |
 | **AWS-15** | Move to RDS. **Closed: not planned; the database stays on TiDB Cloud** | closed |

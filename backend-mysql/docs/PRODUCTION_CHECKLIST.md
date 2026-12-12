@@ -1,5 +1,8 @@
 # Production deployment checklist (AWS EC2 + TiDB Cloud + Netlify)
 
+Direct production deployment, no staging instance (AWS-12 closed). Run it in the order and with
+the approval gates of [`GO_LIVE_PRODUCTION.md`](GO_LIVE_PRODUCTION.md); this list is the summary.
+
 `[x]` = done and verified in this repository (local tests or a local rehearsal).
 `[ ]` = pending: needs a decision, an AWS/TiDB/Netlify action, or a production check that this
 project was not allowed to perform. Owner column: **Biz** = business owner, **AWS** = AWS account
@@ -9,7 +12,7 @@ owner/operator, **Dev** = developer, **DB** = TiDB Cloud owner.
 
 - [x] Backend tests: 622/622 pass, coverage 100 % (gate 80 %) on MySQL 8.0 — Dev
 - [x] Same suite on a disposable TiDB v8.5.3: new lockout/deactivation tests pass; 12 known TiDB-difference failures, identical on the base commit — Dev
-- [x] Frontend: 34/34 tests, lint 0 errors (7 old unused-variable warnings), production build OK — Dev
+- [x] Frontend: 44/44 tests, lint 0 errors (5 old unused-variable warnings), production build OK — Dev
 - [x] `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities (backend and frontend) — Dev
 - [x] Secret scan (gitleaks): no findings in the working tree or Git history — Dev
 - [x] API security headers: strict CSP, `X-Frame-Options: DENY`, HSTS, nosniff, no `X-Powered-By` — Dev
@@ -19,9 +22,11 @@ owner/operator, **Dev** = developer, **DB** = TiDB Cloud owner.
 - [x] Least-privilege application grants written and verified locally with every API flow (`deploy/aws/sql/app-grants.sql`) — Dev
 - [x] Deployment files: nginx, systemd, scripts, CloudWatch, logrotate (validated with `nginx -t`, `systemd-analyze verify`, shellcheck, rsyslog, logrotate, full deploy/rollback rehearsal) — Dev
 - [x] CI: deployment-config workflow; release-artifact workflow (CI + secret scan must pass) — Dev
-- [ ] These changes reviewed, committed and merged by you (this project did not commit) — Dev
-- [ ] Branch protection on `main` (required CI checks, reviews) — Dev/Biz
-- [ ] FAQ answers on the service pages are still "Lorem ipsum" placeholder text — **Biz** content
+- [x] Changes reviewed and merged by the owner: PR #8, merge commit `da37269` on `main` (2026-12-12); Render auto-deployed it — Dev
+- [x] Read-only production verifier `deploy/aws/scripts/verify-production.sh` (23/23 checks pass against the current Render API and Netlify site, 2026-12-12) — Dev
+- [ ] Branch protection on `main` (required CI checks, reviews): **not enabled** (GitHub API, 2026-12-12). `backend-release` still refuses a commit without green CI and secret scan — Dev/Biz
+- [x] FAQ answers on the service pages written (no placeholder text left in `frontend/src`) — Dev
+- [ ] Legal pages and verified office/contact details: owner to supply; not published unverified — **Biz** content
 - [ ] Real AMFI ARN in `frontend/src/config/regulatory.js` (A2, regulatory) — **Biz**
 
 ## B. Decisions (see DEPLOYMENT_AWS.md section 12)
@@ -30,9 +35,11 @@ owner/operator, **Dev** = developer, **DB** = TiDB Cloud owner.
 - [ ] AWS-4 TLS termination (proposed nginx + Let's Encrypt, `TRUST_PROXY=1`) — AWS
 - [ ] AWS-5 operator access (proposed Session Manager, no SSH) — AWS
 - [ ] AWS-6 who deploys; AWS-9 incident roles; AWS-10 alert recipients and retention — Biz
-- [ ] AWS-7 backup RPO/RTO; AWS-11 secret rotation; AWS-12 staging; AWS-13 session revocation — Biz/AWS
+- [ ] AWS-7 backup RPO/RTO; AWS-11 secret rotation; AWS-13 session revocation — Biz/AWS
 - [ ] AWS-16 TiDB access (IP list or PrivateLink); AWS-17 Render retirement date — Biz/DB
-- [ ] A1 deactivated-admin enquiries; A4 approve 20-failure account lock; A5 data retention — Biz
+- [x] AWS-12 staging: closed, direct production deployment (GO_LIVE_PRODUCTION.md section 0) — Biz
+- [x] A4 20-failure account lock: approved by the owner (2026-12-12) — Biz
+- [ ] A1 deactivated-admin enquiries; A5 data retention — Biz
 - [ ] E4 production origins (custom domain?); E7/E10 SMS — Biz
 - [ ] S1 old MongoDB Atlas database user confirmed deleted — Biz
 
@@ -65,14 +72,17 @@ owner/operator, **Dev** = developer, **DB** = TiDB Cloud owner.
 - [ ] CloudWatch agent installed and shipping `app.log` and nginx logs — AWS
 - [ ] `check:config -- --db` shows no `WARN` and a TLS version — AWS
 - [ ] Release deployed with `deploy-release.sh` (exit 0) — AWS
+- [ ] `verify-production.sh --api https://<api-domain> --ip <eip>`: all checks passed, before the cutover (zero-traffic validation) — AWS
 - [ ] Verification table in DEPLOYMENT_AWS.md section 10 all as expected — AWS
 - [ ] Rate-limit check from two networks (6th request `429`, other network `201`) — AWS
-- [ ] Rollback rehearsed once on staging or before cutover (`rollback-release.sh`) — AWS
+- [x] Deploy, automatic rollback and `rollback-release.sh` rehearsed in a local Ubuntu 24.04 systemd container against TLS-only TiDB (2026-12-12) — Dev
+- [ ] Netlify rollback target recorded (ID of the published deploy before the cutover) — Dev
 
 ## F. Cutover (approved change, separate from the steps above)
 
 - [ ] Manual TiDB backup taken just before — DB
-- [ ] Netlify `VITE_API_URL` = `https://<api-domain>`; redeployed; bundle and `_headers` contain the new URL — Dev
+- [ ] Netlify `VITE_API_URL` = `https://<api-domain>`; redeployed; `verify-production.sh --frontend` confirms CSP and bundle — Dev
+- [ ] Staff CSV export helper: `FA_API_URL` updated (STAFF_CSV_EXPORT.md) — Dev
 - [ ] Test enquiry from the live site reaches AWS (journal `enquiry received`) — Dev
 - [ ] Render kept running for the agreed window (AWS-17); then retired and its credentials revoked — Biz
 - [ ] After AWS proxy verification: remove `PROXY_DIAGNOSTICS` code (A6) — Dev

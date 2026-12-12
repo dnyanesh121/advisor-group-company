@@ -38,14 +38,14 @@ Legend: **Owner** = who must act or decide. Nothing on this page has been change
 | **I5** | Production DB checks (`TIDB-PRODUCTION.md` §4): TiDB version, whether migration `20261207000001` is applied, FK enforcement (`tidb_enable_foreign_key`, `foreign_key_checks`, invalid keys), orphan rows, application account grants | Not verified (last recorded check 2026-12-07: migration not applied, CHECK constraints off) | Operator |
 | **I6** | Monitoring and alerting (CloudWatch, external health check) | Not configured | Operator |
 | **I7** | AWS decisions AWS-1 … AWS-13 (page 14) | Open | Owner |
-| **I8** | Branch protection and required status checks on `main` | Not verified | Owner |
+| **I8** | Branch protection and required status checks on `main` | **Not enabled** (GitHub API, 2026-12-12) | Owner |
 | **I9** | Render and Netlify settings (environment variables, build settings) are not version-controlled | Cannot be audited from the repository | Owner |
 | **I10** | Rate limits use in-memory storage: the API must run as exactly one process. Limits reset on restart | Accepted design; revisit if scaling out | Development |
 | **I11** | Single EC2 instance: a release restart gives a few seconds of 502 | Accepted for planned setup | Owner |
 | **I12** | Emergency revocation of all admin sessions not designed (AWS-13) | Open | Development |
 | **I13** | gitleaks' default rules do not detect the old `backend/.env` (`MONGO_URI`) in history; a clean scan does not close I4 | Known scanner gap | Owner |
 | **I14** | Least-privilege TiDB accounts (`deploy/aws/sql/app-grants.sql` + migration account) not yet created; what Render uses today is unknown (DB-1) | Pending | Owner |
-| **I15** | AWS deployment files prepared and rehearsed locally only; never run on a real EC2 instance | Rehearse on staging (AWS-12) | Operator |
+| **I15** | AWS deployment files prepared and rehearsed locally only; never run on a real EC2 instance | Direct production: zero-traffic validation on the production instance before the Netlify switch (`GO_LIVE_PRODUCTION.md`) | Operator |
 
 ## 16.3 Documentation inconsistencies
 
@@ -68,7 +68,7 @@ Legend: **Owner** = who must act or decide. Nothing on this page has been change
 | AWS-7 (TiDB) | Backup retention, RPO, RTO, restore drill | Go-live |
 | AWS-9/10 | Incident contacts, log retention, alarm recipients | Go-live |
 | AWS-11 | Secret rotation process | Go-live |
-| AWS-12 | Staging environment | Go-live |
+| AWS-12 | Staging environment: **closed, none** (direct production) | – |
 | AWS-13 | Emergency session revocation | Go-live |
 | AWS-14 | Node 24 / newer database version verification | Later |
 | AWS-15 | TiDB → RDS move: **closed, not planned** | – |

@@ -39,7 +39,7 @@ install -d -o root -g root -m 0755 /opt/fa-api /opt/fa-api/releases /opt/fa-api/
 install -d -o root -g root -m 0750 /etc/fa-api
 install -d -o root -g root -m 0755 /var/www/certbot
 install -d -o syslog -g adm -m 0750 /var/log/fa-api
-for f in fa-api-run healthcheck.sh; do install -o root -g root -m 0755 "$here/scripts/$f" /opt/fa-api/bin/; done
+for f in fa-api-run healthcheck.sh verify-production.sh; do install -o root -g root -m 0755 "$here/scripts/$f" /opt/fa-api/bin/; done
 [[ -f /etc/fa-api/config.env ]] || install -o root -g root -m 0644 "$here/env/config.env.example" /etc/fa-api/config.env
 
 echo "== systemd unit (installed, enabled, not started)"
