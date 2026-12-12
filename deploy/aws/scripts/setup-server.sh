@@ -21,14 +21,15 @@ apt-get install -y -q ca-certificates curl gnupg jq nginx certbot rsyslog logrot
 dpkg-reconfigure -f noninteractive unattended-upgrades
 
 echo "== Node.js 22 (NodeSource signed apt repository)"
-if ! node --version 2>/dev/null | grep -q '^v22\.'; then
+# grep reads a here-string, not a pipe: with pipefail, grep -q exiting early could fail the check (SC2337).
+if ! grep -q '^v22\.' <<<"$(node --version 2>/dev/null)"; then
   install -d -m 0755 /etc/apt/keyrings
   curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
   echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" >/etc/apt/sources.list.d/nodesource.list
   apt-get update -q
   apt-get install -y -q nodejs
 fi
-node --version | grep -q '^v22\.' || die "Node.js 22 not installed"
+grep -q '^v22\.' <<<"$(node --version)" || die "Node.js 22 not installed"
 echo "node $(node --version), npm $(npm --version)"
 
 echo "== users and directories"
