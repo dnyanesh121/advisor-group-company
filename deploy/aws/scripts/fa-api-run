@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Install as /opt/fa-api/bin/fa-api-run (root:root 0755).
+# Runs ONE command as the fa-api user with the service's environment files, the same way the
+# service runs, without ever printing or exporting the secrets into an operator shell.
+#   sudo /opt/fa-api/bin/fa-api-run npm run check:config -- --db
+#   sudo FA_API_DIR=/opt/fa-api/releases/<sha> /opt/fa-api/bin/fa-api-run npm run migrate:status
+#   sudo FA_API_EXTRA_ENV=/run/fa-api-migrate/migration.env /opt/fa-api/bin/fa-api-run npm run migrate
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 2; }
+[[ $# -ge 1 ]] || { echo "usage: fa-api-run <command> [args...]" >&2; exit 2; }
+dir="${FA_API_DIR:-/opt/fa-api/current}"
+props=(-p "WorkingDirectory=${dir}" -p EnvironmentFile=/etc/fa-api/config.env -p EnvironmentFile=/etc/fa-api/secrets.env)
+if [[ -n "${FA_API_EXTRA_ENV:-}" ]]; then props+=(-p "EnvironmentFile=${FA_API_EXTRA_ENV}"); fi
+tty=(--pipe)
+[[ -t 0 && -t 1 ]] && tty=(--pty)
+exec systemd-run --quiet --uid=fa-api --gid=fa-api --wait --collect "${tty[@]}" "${props[@]}" \
+  -p NoNewPrivileges=true -p PrivateTmp=true \
+  -p Environment=HOME=/tmp -p Environment=NPM_CONFIG_UPDATE_NOTIFIER=false -p Environment=NPM_CONFIG_FUND=false \
+  /usr/bin/env "$@"

@@ -1,0 +1,157 @@
+'use strict';
+
+/**
+ * The AWS deployment files (deploy/aws/) must stay consistent with the application:
+ * proxy trust, ports, body limits, shutdown timing and production configuration rules.
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { loadEnv } = require('../../src/config/env');
+const { SECURITY } = require('../../src/config/security');
+const { SHUTDOWN_TIMEOUT_MS } = require('../../src/lib/lifecycle');
+
+const DEPLOY = path.resolve(__dirname, '../../../deploy/aws');
+const read = (rel) => fs.readFileSync(path.join(DEPLOY, rel), 'utf8');
+
+/** systemd EnvironmentFile format: NAME=value lines; comments only on their own lines. */
+function parseEnvFile(text) {
+  const out = {};
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const m = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line);
+    if (!m) throw new Error(`not NAME=value: ${line}`);
+    out[m[1]] = m[2];
+  }
+  return out;
+}
+
+const kb = (v) => {
+  const m = /^(\d+)(k|kb)$/i.exec(v);
+  return Number(m[1]);
+};
+
+describe('deploy/aws configuration', () => {
+  const config = parseEnvFile(read('env/config.env.example'));
+  const secrets = parseEnvFile(read('env/secrets.env.example'));
+  const nginx = read('nginx/fa-api.conf');
+  const unit = read('systemd/fa-api.service');
+
+  test('config.env: systemd-safe syntax (no quotes, spaces or inline comments in values)', () => {
+    for (const [k, v] of Object.entries(config)) {
+      expect([k, /["'\s#$]/.test(v)]).toEqual([k, false]);
+    }
+  });
+
+  test('config.env + secrets.env satisfy the production schema', () => {
+    const filled = Object.fromEntries(Object.entries({ ...config, ...secrets }).map(([k, v]) => [k, v.replace(/[<>]/g, '')]));
+    const env = loadEnv(filled);
+    expect(env).toMatchObject({ NODE_ENV: 'production', DB_SSL: true, TRUST_PROXY: 1, PROXY_DIAGNOSTICS: false, HOST: '127.0.0.1' });
+    expect(env.SESSION_COOKIE_NAME.startsWith('__Host-')).toBe(true);
+    expect(env.CORS_PUBLIC_ORIGINS.every((o) => o.startsWith('https://'))).toBe(true);
+    expect(env.CORS_ADMIN_ORIGINS).toEqual([]);
+  });
+
+  test('secrets stay out of config.env; secrets.env holds only the runtime account', () => {
+    for (const k of ['DB_USER', 'DB_PASSWORD', 'DB_MIGRATION_USER', 'DB_MIGRATION_PASSWORD', 'FAST2SMS_API_KEY']) {
+      expect(config).not.toHaveProperty(k);
+    }
+    expect(Object.keys(secrets).sort()).toEqual(['DB_PASSWORD', 'DB_USER']);
+    for (const v of Object.values(secrets)) expect(v).toMatch(/^<[a-z-]+>$/); // placeholders only
+    expect(config).not.toHaveProperty('HOST'); // unset → 127.0.0.1 in production
+  });
+
+  test('nginx: one hop that REPLACES X-Forwarded-For, matching TRUST_PROXY=1', () => {
+    expect(config.TRUST_PROXY).toBe('1');
+    expect(nginx).toMatch(/proxy_set_header\s+X-Forwarded-For\s+\$remote_addr;/);
+    expect(nginx).not.toMatch(/\$proxy_add_x_forwarded_for/);
+  });
+
+  test('nginx: proxies to the loopback port the API listens on', () => {
+    expect(nginx).toMatch(new RegExp(`proxy_pass\\s+http://127\\.0\\.0\\.1:${config.PORT};`));
+  });
+
+  test('nginx: body limit above the app limits, so the app answers 413 itself', () => {
+    const limit = kb(/client_max_body_size\s+(\S+);/.exec(nginx)[1]);
+    expect(limit).toBeGreaterThan(kb(SECURITY.bodyLimits.admin));
+    expect(limit).toBeGreaterThan(kb(SECURITY.bodyLimits.public));
+  });
+
+  test('nginx: TLS 1.2+ only, HTTP redirects to HTTPS, no duplicate security headers', () => {
+    expect(nginx).toMatch(/ssl_protocols\s+TLSv1\.2 TLSv1\.3;/);
+    expect(nginx).toMatch(/return 301 https:\/\/\$host\$request_uri;/);
+    expect(nginx).not.toMatch(/add_header\s+(Strict-Transport-Security|Content-Security-Policy|X-Frame-Options)/i);
+  });
+
+  test('systemd: node started directly, graceful stop longer than the app shutdown limit', () => {
+    expect(unit).toMatch(/^ExecStart=\/usr\/bin\/node src\/server\.js$/m);
+    expect(unit).not.toMatch(/ExecStart=.*npm/);
+    expect(unit).toMatch(/^KillSignal=SIGTERM$/m);
+    const stop = Number(/^TimeoutStopSec=(\d+)$/m.exec(unit)[1]);
+    expect(stop * 1000).toBeGreaterThan(SHUTDOWN_TIMEOUT_MS);
+    expect(unit).not.toMatch(/^MemoryDenyWriteExecute=/m); // V8 JIT
+  });
+
+  test('systemd: unprivileged user, both environment files, working directory is the active release', () => {
+    expect(unit).toMatch(/^User=fa-api$/m);
+    expect(unit).toMatch(/^EnvironmentFile=\/etc\/fa-api\/config\.env$/m);
+    expect(unit).toMatch(/^EnvironmentFile=\/etc\/fa-api\/secrets\.env$/m);
+    expect(unit).toMatch(/^WorkingDirectory=\/opt\/fa-api\/current$/m);
+    expect(unit).toMatch(/^NoNewPrivileges=true$/m);
+  });
+
+  test('scripts are executable and strict-mode bash', () => {
+    const dir = path.join(DEPLOY, 'scripts');
+    for (const f of fs.readdirSync(dir)) {
+      const full = path.join(dir, f);
+      expect([f, (fs.statSync(full).mode & 0o111) !== 0]).toEqual([f, true]);
+      expect([f, /^#!\/usr\/bin\/env bash\n/.test(fs.readFileSync(full, 'utf8'))]).toEqual([f, true]);
+      expect([f, fs.readFileSync(full, 'utf8').includes('set -euo pipefail')]).toEqual([f, true]);
+    }
+  });
+  // Regressions found by an end-to-end run of the scripts in a systemd container.
+  test('deploy/rollback scripts: no self-referencing "current" on a first deploy', () => {
+    for (const f of ['deploy-release.sh', 'rollback-release.sh']) {
+      const src = read(`scripts/${f}`);
+      expect([f, /readlink -f "\$\{BASE\}\/current"/.test(src)]).toEqual([f, false]);
+      expect([f, /readlink -e "\$\{BASE\}\/current"/.test(src)]).toEqual([f, true]);
+    }
+  });
+
+  test('deploy/rollback scripts: clear the unit start limit before restarting', () => {
+    for (const f of ['deploy-release.sh', 'rollback-release.sh']) {
+      const src = read(`scripts/${f}`);
+      expect([f, src.indexOf('systemctl reset-failed fa-api') !== -1]).toEqual([f, true]);
+      expect([f, src.indexOf('systemctl reset-failed fa-api') < src.lastIndexOf('systemctl restart fa-api')]).toEqual([f, true]);
+    }
+  });
+
+  test('deploy script: a release stopped at the migration check can be resumed, and is restored on rollback', () => {
+    const src = read('scripts/deploy-release.sh');
+    expect(src).toMatch(/\.fa-release-installed/);
+    expect(src).not.toMatch(/already installed; to switch to it use rollback/);
+    expect(src).toMatch(/old_previous/);
+    expect(src).toMatch(/grep -q '"check:config"'/);
+  });
+  test('sql/app-grants.sql: every table of the schema is granted, no DDL, lockout can read login_attempts', () => {
+    const sql = read('sql/app-grants.sql');
+    const migrations = path.join(__dirname, '..', '..', 'src', 'db', 'migrations');
+    const tables = new Set();
+    for (const f of fs.readdirSync(migrations)) {
+      for (const m of fs.readFileSync(path.join(migrations, f), 'utf8').matchAll(/CREATE TABLE `?([a-z_]+)/g)) tables.add(m[1]);
+    }
+    const grants = {};
+    for (const m of sql.matchAll(/^GRANT ([A-Z, ]+?)\s+ON advisor_group_company\.([a-z_]+)\s/gm)) {
+      grants[m[2]] = m[1].split(',').map((x) => x.trim());
+    }
+    expect(Object.keys(grants).sort()).toEqual([...tables].sort());
+    for (const privs of Object.values(grants)) {
+      expect(privs.every((x) => ['SELECT', 'INSERT', 'UPDATE', 'DELETE'].includes(x))).toBe(true);
+    }
+    expect(grants.login_attempts).toEqual(expect.arrayContaining(['SELECT', 'INSERT']));
+    expect(grants.enquiries).not.toContain('DELETE');
+    expect(grants.audit_logs).toEqual(['SELECT', 'INSERT']);
+    expect(sql).not.toMatch(/ON advisor_group_company\.\*/);
+  });
+});

@@ -1,0 +1,62 @@
+name: backend-release
+
+# Builds the backend release artifact for the planned EC2 deployment (deploy/aws/README.md).
+# It does NOT deploy anything and uses no AWS credentials. Run it manually for a commit whose
+# backend-mysql-ci and secret-scan runs passed; the job refuses any other commit.
+# Output: fa-api-<sha>.tar.gz (git archive of backend-mysql/ at that commit) + .sha256.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Commit SHA (40 hex) to package; must have passed backend-mysql-ci and secret-scan'
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Resolve and validate the commit
+        id: commit
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::ref must be a full 40-character commit SHA"; exit 1; }
+          git cat-file -e "${REF}^{commit}"
+          echo "sha=${REF}" >> "$GITHUB_OUTPUT"
+      - name: Require green CI for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          for wf in backend-mysql-ci.yml secret-scan.yml; do
+            n="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$wf" --commit "$SHA" --status success --json databaseId --jq 'length')"
+            [[ "$n" -ge 1 ]] || { echo "::error::$wf has no successful run for $SHA"; exit 1; }
+            echo "$wf: passed for $SHA"
+          done
+      - name: Build the release tarball
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          git archive --format=tar.gz --prefix=fa-api/ -o "fa-api-${SHA}.tar.gz" "${SHA}:backend-mysql"
+          sha256sum "fa-api-${SHA}.tar.gz" > "fa-api-${SHA}.tar.gz.sha256"
+          tar -tzf "fa-api-${SHA}.tar.gz" | grep -qx 'fa-api/src/server.js'
+          if tar -tzf "fa-api-${SHA}.tar.gz" | grep -E '/\.env($|\.)' | grep -v '\.env\.example$'; then
+            echo "::error::an .env file is in the archive"; exit 1
+          fi
+          cat "fa-api-${SHA}.tar.gz.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fa-api-${{ steps.commit.outputs.sha }}
+          path: |
+            fa-api-${{ steps.commit.outputs.sha }}.tar.gz
+            fa-api-${{ steps.commit.outputs.sha }}.tar.gz.sha256
+          retention-days: 30
+          if-no-files-found: error

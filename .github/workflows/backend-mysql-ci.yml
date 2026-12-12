@@ -4,11 +4,13 @@ on:
   push:
     paths:
       - 'backend-mysql/**'
+      - 'deploy/**'
       - 'frontend/src/components/Contactus.jsx'
       - '.github/workflows/backend-mysql-ci.yml'
   pull_request:
     paths:
       - 'backend-mysql/**'
+      - 'deploy/**'
       - 'frontend/src/components/Contactus.jsx'
       - '.github/workflows/backend-mysql-ci.yml'
 
