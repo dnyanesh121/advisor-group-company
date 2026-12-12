@@ -3,9 +3,8 @@
 The current, temporary production database is **TiDB Cloud** (database `advisor_group_company`). Development,
 tests and CI run on **MySQL 8.0**.
 
-The intended future production database is **Amazon RDS for MySQL 8.4**, with the API on AWS EC2
-([`../DEPLOYMENT_AWS.md`](../DEPLOYMENT_AWS.md)). Moving there needs its own tested and approved data and schema
-migration (`DEPLOYMENT_AWS.md`, section 7.8); it has not happened. Until then, this page applies. The same migrations (`backend-mysql/src/db/migrations/`) build both, but TiDB applies some MySQL
+TiDB Cloud stays the production database; only the API moves to AWS EC2
+([`../DEPLOYMENT_AWS.md`](../DEPLOYMENT_AWS.md)); there is no planned move to Amazon RDS. This page applies. The same migrations (`backend-mysql/src/db/migrations/`) build both, but TiDB applies some MySQL
 syntax differently. This page records those differences and the read-only checks to run against production.
 
 All statements on this page are **read-only** (`SELECT`, `SHOW`, `EXPLAIN`), unless a section is marked otherwise.

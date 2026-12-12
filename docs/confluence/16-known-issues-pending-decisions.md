@@ -1,0 +1,80 @@
+# 16. Known Issues and Pending Decisions
+
+| | |
+|---|---|
+| Documented commit | `3353a37`; status column updated for the AWS-readiness changes of 2026-12-12 |
+| Sources | Readiness audit findings, `backend-mysql/docs/DEPLOYMENT_AWS.md` §12 (decision register), `backend-mysql/docs/database/TIDB-PRODUCTION.md`, source inspection |
+
+Legend: **Owner** = who must act or decide. Nothing on this page has been changed in production.
+
+## 16.1 Application issues and decisions
+
+| ID | Item | Impact | Recommendation | Owner |
+|---|---|---|---|---|
+| **A1** | Deactivating an admin user does **not** unassign the enquiries assigned to them | Open enquiries can remain assigned to someone who can no longer act on them | **Partly addressed:** the `user.deactivated` audit row now records `openAssignedEnquiries` (non-deleted, non-terminal enquiries still assigned), and `GET /enquiries?assignedTo=<id>` lists them. Still to decide: auto-unassign on deactivation, or keep the manual reassignment | Business owner |
+| **A2** | AMFI ARN for the mutual-fund disclaimer | **Placeholder removed:** the site no longer shows `ARN-[XXXX]`; it shows the AMFI-registered statement without a number until `AMFI_ARN` in `frontend/src/config/regulatory.js` is set (only `ARN-<digits>` is accepted; a test blocks bracket placeholders). **Regulatory blocker:** the business must supply the real ARN and confirm the wording | Business owner |
+| **A3** | API CSP | **Fixed:** exact policy `default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'` plus `X-Frame-Options: DENY` | – | Development |
+| **A4** | Lockout denial of service | **Fixed:** 5 failures lock an account only for the source IP; 20 failures from all sources lock it everywhere for 15 min. Approve the value 20 | Development / owner |
+| **A5** | No data-retention or anonymisation policy or job (enquiries, notes, audit logs, login attempts, revoked sessions) | Data kept indefinitely | Business and legal decision on retention periods; then implement | Business owner |
+| **A6** | Temporary `proxyDiagnostics` middleware and `PROXY_DIAGNOSTICS` variable | Extra code path (off by default); `check:config` now warns if it is on | Remove once AWS (`TRUST_PROXY=1`) is live and the rate-limit check from two networks has passed | Development |
+| **A7** | SMS acknowledgement is disabled in code (`sendingEnabled: false`) | No SMS is sent; outbox rows are recorded `skipped/sms_disabled`; manual retry returns 409 `SMS_DISABLED` | Decide whether to enable (decisions E7/E10: key, test number, cost). Enabling needs a code change and release | Business owner |
+| **A8** | 16 kB public body limit marked "provisional" in the code comments | None known | Confirm as final | Business / development |
+| **A9** | Status transitions are not restricted (terminal statuses can be changed again) | Possible by design; all changes audited | Confirm the intended behaviour | Business owner |
+| **A10** | `listActive()` in `src/modules/businesses/repository.js` is exported but unused | Dead code | Remove in a cleanup | Development |
+| **A11** | 7 oxlint warnings in the frontend | None functional | Clean up | Development |
+| **A12** | 18 moderate-severity `npm audit` findings in backend **development** dependencies (production dependencies: 0 at high level) | Development tooling only | Review on the next dependency update | Development |
+| **A13** | No admin web interface | Staff use the API and the PowerShell export script | Product decision | Business owner |
+| **A14** | Business named "Group of Companies" exists in reference data but is not offered in the website drop-down | Enquiries can be classified to it only by staff | Confirm intended | Business owner |
+| **A15** | The FAQ answers on the service pages are "Lorem ipsum" placeholder text (`frontend/src/js/Faqdata.js`) | Visitors see placeholder content | Business supplies the real answers (not invented by development) | Business owner |
+
+## 16.2 Infrastructure and operations
+
+| ID | Item | Status | Owner |
+|---|---|---|---|
+| **I1** | `TRUST_PROXY` must match the proxy chain. Planned AWS: `1` with nginx `X-Forwarded-For $remote_addr`. Current Render value unknown; do not change it without measurement | Pending | Development / operator |
+| **I2** | TiDB Cloud network path for EC2: IP access list (Elastic IP) or PrivateLink | Pending; requires owner approval | Owner |
+| **I3** | TiDB Cloud backup policy and a tested restore (RPO/RTO) | Not verified | Owner / operator |
+| **I4** | An old MongoDB credential exists in Git history (legacy `backend/.env`). The Atlas cluster is deleted; confirm the database user is also deleted (decision S1). History rewrite is optional (P5). The gitleaks history scan stays report-only until then | Pending | Owner |
+| **I5** | Production DB checks (`TIDB-PRODUCTION.md` §4): TiDB version, whether migration `20261207000001` is applied, FK enforcement (`tidb_enable_foreign_key`, `foreign_key_checks`, invalid keys), orphan rows, application account grants | Not verified (last recorded check 2026-12-07: migration not applied, CHECK constraints off) | Operator |
+| **I6** | Monitoring and alerting (CloudWatch, external health check) | Not configured | Operator |
+| **I7** | AWS decisions AWS-1 … AWS-13 (page 14) | Open | Owner |
+| **I8** | Branch protection and required status checks on `main` | Not verified | Owner |
+| **I9** | Render and Netlify settings (environment variables, build settings) are not version-controlled | Cannot be audited from the repository | Owner |
+| **I10** | Rate limits use in-memory storage: the API must run as exactly one process. Limits reset on restart | Accepted design; revisit if scaling out | Development |
+| **I11** | Single EC2 instance: a release restart gives a few seconds of 502 | Accepted for planned setup | Owner |
+| **I12** | Emergency revocation of all admin sessions not designed (AWS-13) | Open | Development |
+| **I13** | gitleaks' default rules do not detect the old `backend/.env` (`MONGO_URI`) in history; a clean scan does not close I4 | Known scanner gap | Owner |
+| **I14** | Least-privilege TiDB accounts (`deploy/aws/sql/app-grants.sql` + migration account) not yet created; what Render uses today is unknown (DB-1) | Pending | Owner |
+| **I15** | AWS deployment files prepared and rehearsed locally only; never run on a real EC2 instance | Rehearse on staging (AWS-12) | Operator |
+
+## 16.3 Documentation inconsistencies
+
+| ID | Item | Recommendation |
+|---|---|---|
+| **D1** | RDS described as the future database; database-wide grant proposed | **Resolved:** `DEPLOYMENT_AWS.md`, README, `DATABASE-DESIGN.md` and `TIDB-PRODUCTION.md` now say TiDB Cloud stays; table-level grants in `deploy/aws/sql/app-grants.sql` |
+| **D2** | Keep-alive described as Node's default | **Resolved:** guide states 65 s / 66 s |
+| **D3** | 3 migrations expected instead of 4 | **Resolved** in `DEPLOYMENT_AWS.md` and `LOCAL_DEVELOPMENT.md` |
+| **D4** | Form 2 example with an empty email | **Resolved:** valid email in the example; the empty-email `400` is listed as an expected rejection |
+
+## 16.4 Decision register (summary)
+
+| ID | Decision | Needed before |
+|---|---|---|
+| S1 | Old MongoDB database user confirmed deleted | Go-live (first) |
+| E3 / AWS-4 | Proxy chain and TLS termination → `TRUST_PROXY` | AWS provisioning |
+| E4 | Production `CORS_PUBLIC_ORIGINS` (Netlify origin, any custom domain) | AWS go-live |
+| E7 / E10 | Enable SMS or go live without it | Go-live |
+| AWS-1/2/3/5/6 | Region, instance, domain, access, delivery | Provisioning |
+| AWS-7 (TiDB) | Backup retention, RPO, RTO, restore drill | Go-live |
+| AWS-9/10 | Incident contacts, log retention, alarm recipients | Go-live |
+| AWS-11 | Secret rotation process | Go-live |
+| AWS-12 | Staging environment | Go-live |
+| AWS-13 | Emergency session revocation | Go-live |
+| AWS-14 | Node 24 / newer database version verification | Later |
+| AWS-15 | TiDB → RDS move: **closed, not planned** | – |
+| AWS-16 / AWS-17 | TiDB access path for EC2; Render retirement date | Go-live / cutover |
+| DB-1 | Least-privilege TiDB accounts in place; broad credential retired | Go-live |
+| A4 value | Approve 20 failures for the account-wide lock | Go-live |
+| A15 | Real FAQ content | Go-live |
+| A1, A2, A5, A9, A13, A14 | Business decisions above | Before or soon after go-live |
+| Merge | Merge `fix/app-level-blockers` (`3353a37`) into `main` | Before any deployment from `main` |

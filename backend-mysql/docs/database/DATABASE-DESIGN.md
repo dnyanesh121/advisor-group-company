@@ -3,9 +3,8 @@
 Design audit of the database behind the enquiry API (`backend-mysql/`). The current, temporary production
 database is **TiDB Cloud**; development, tests and CI run on **MySQL 8.0**. Both are built by the same migrations.
 
-The intended future production database is **Amazon RDS for MySQL 8.4**, with the API on AWS EC2
-([`../DEPLOYMENT_AWS.md`](../DEPLOYMENT_AWS.md)). Moving there needs a separately tested and approved data and
-schema migration (`DEPLOYMENT_AWS.md`, section 7.8); it has not happened.
+Production stays on **TiDB Cloud**; only the API moves to AWS EC2
+([`../DEPLOYMENT_AWS.md`](../DEPLOYMENT_AWS.md)). There is no planned move to Amazon RDS (decision AWS-15, closed).
 
 | | |
 |---|---|
