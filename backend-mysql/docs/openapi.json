@@ -296,7 +296,7 @@
           "Admin: auth"
         ],
         "summary": "Log in",
-        "description": "Sets the session cookie. 10 attempts / 15 min / IP; 5 failures lock the account for 15 min.",
+        "description": "Sets the session cookie. 10 attempts / 15 min / IP; 5 failures for one account from one IP lock that account for that IP for 15 min; 20 failures for one account from all IPs lock the account for 15 min.",
         "requestBody": {
           "required": true,
           "content": {

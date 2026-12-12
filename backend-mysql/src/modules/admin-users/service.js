@@ -148,6 +148,16 @@ async function updateUser(pool, { ctx, actorPublicId, publicId, changes }) {
     if (sets.length) {
       await conn.query(`UPDATE admin_users SET ${sets.join(', ')} WHERE id = ?`, [...params, u.id]);
       if (revoke) audit.sessionsRevoked = await revokeAllForAdmin(conn, u.id);
+      if (audit.isActive && !changes.isActive) {
+        // A1 (decision pending): deactivation does NOT unassign. The audit row records how many
+        // open enquiries stay assigned, so staff can reassign them (GET /enquiries?assignedTo=<id>).
+        const [[{ n }]] = await conn.query(
+          `SELECT COUNT(*) AS n FROM enquiries e JOIN enquiry_statuses s ON s.id = e.status_id
+           WHERE e.assigned_admin_id = ? AND e.deleted_at IS NULL AND s.is_terminal = FALSE`,
+          [u.id],
+        );
+        audit.openAssignedEnquiries = Number(n);
+      }
       const action = changes.isActive === false && audit.isActive ? 'user.deactivated' : 'user.updated';
       await recordAudit(conn, { ...ctx, action, entityType: 'admin_user', entityId: publicId, changes: audit });
     }

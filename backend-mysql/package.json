@@ -17,7 +17,8 @@
     "test": "jest --selectProjects unit api",
     "test:integration": "jest --selectProjects integration --runInBand",
     "test:ci": "jest --runInBand --coverage",
-    "admin:create": "node scripts/create-admin.js"
+    "admin:create": "node scripts/create-admin.js",
+    "check:config": "node scripts/check-config.js"
   },
   "dependencies": {
     "@zxcvbn-ts/language-common": "^4.2.0",

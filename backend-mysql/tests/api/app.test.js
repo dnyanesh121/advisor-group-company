@@ -95,8 +95,12 @@ describe('app foundation', () => {
     expect(createSmsFromEnv({ ...env, FAST2SMS_API_KEY: 'k' }, on)).toMatchObject({ enabled: true, skipReason: null });
   });
 
-  test('API content security policy is default-src none', async () => {
+  test('API content security policy is exactly the strict API policy (no merged website defaults)', async () => {
     const res = await request(app).get('/');
-    expect(res.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(res.headers['content-security-policy']).toBe("default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'");
+    expect(res.headers['x-frame-options']).toBe('DENY');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['strict-transport-security']).toMatch(/^max-age=\d+/);
+    expect(res.headers['x-powered-by']).toBeUndefined();
   });
 });

@@ -140,10 +140,26 @@ describe('users management (users.manage, super_admin only)', () => {
     expect((await h.as(app, ts).get('/auth/me')).status).toBe(401);
     const [[row]] = await pool.query('SELECT COUNT(*) AS n FROM admin_users WHERE public_id = ?', [target.id]);
     expect(Number(row.n)).toBe(1);
-    expect((await h.auditRows(pool, 'user.deactivated', target.id))[0].changes).toMatchObject({ isActive: { from: true, to: false } });
+    expect((await h.auditRows(pool, 'user.deactivated', target.id))[0].changes).toMatchObject({ isActive: { from: true, to: false }, openAssignedEnquiries: 0 });
     const loginRes = await h.request(h.makeApp(pool)).post(`${h.ADMIN}/auth/login`).send({ email: 'leaver@test.local', password: h.PW });
     expect(loginRes.status).toBe(401);
     expect((await h.as(app, s.super).patch(`/users/${target.id}`).send({ isActive: true })).body.data.isActive).toBe(true);
+  });
+
+  test('deactivation keeps assignments (A1 pending) and audits the number of open enquiries still assigned', async () => {
+    const t = await h.createUser(pool, { email: 'leaver-open@test.local', name: 'Leaver Open', role: 'admin', businesses: ['loans'] });
+    const [[admin]] = await pool.query('SELECT id FROM admin_users WHERE public_id = ?', [t.id]);
+    const ids = [];
+    for (let i = 0; i < 4; i++) ids.push(await h.insertEnquiry(pool, { business: 'loans', deleted: i === 3 }));
+    await pool.query('UPDATE enquiries SET assigned_admin_id = ? WHERE public_id IN (?)', [admin.id, ids]);
+    await pool.query("UPDATE enquiries SET status_id = (SELECT id FROM enquiry_statuses WHERE code = 'closed') WHERE public_id = ?", [ids[2]]);
+    // Open: ids[0] and ids[1]. Not counted: ids[2] (closed, terminal) and ids[3] (deleted).
+    expect((await h.as(app, s.super).patch(`/users/${t.id}`).send({ isActive: false })).status).toBe(200);
+    expect((await h.auditRows(pool, 'user.deactivated', t.id))[0].changes).toMatchObject({ openAssignedEnquiries: 2 });
+    const [[{ n }]] = await pool.query('SELECT COUNT(*) AS n FROM enquiries WHERE assigned_admin_id = ?', [admin.id]);
+    expect(Number(n)).toBe(4); // nothing was unassigned
+    const list = await h.as(app, s.super).get(`/enquiries?assignedTo=${t.id}`);
+    expect(list.body.meta.total).toBe(3); // staff find them to reassign (deleted rows are never listed)
   });
 
   test('PUT grants replaces company access; applies on the next request; audited', async () => {

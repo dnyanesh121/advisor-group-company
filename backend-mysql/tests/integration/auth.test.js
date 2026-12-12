@@ -15,7 +15,6 @@ beforeAll(async () => {
   app = h.makeApp(pool);
   await h.createUser(pool, { email: 'super@test.local', name: 'Super One', role: 'super_admin' });
   await h.createUser(pool, { email: 'loans@test.local', name: 'Loans Admin', role: 'admin', businesses: ['loans'] });
-  await h.createUser(pool, { email: 'lock@test.local', name: 'Lock Target', role: 'admin', businesses: ['loans'] });
   await h.createUser(pool, { email: 'temp@test.local', name: 'Temp User', role: 'admin', businesses: ['loans'], mustChangePassword: true });
   const off = await h.createUser(pool, { email: 'off@test.local', name: 'Off User', role: 'viewer', businesses: ['loans'] });
   await pool.query('UPDATE admin_users SET is_active = FALSE WHERE public_id = ?', [off.id]);
@@ -107,30 +106,87 @@ describe('login', () => {
     expect(seen[0]).toMatchObject({ status: 401, body: { success: false, code: 'INVALID_CREDENTIALS' } });
   });
 
-  test('lockout after 5 failures for 15 minutes → 401 like any failure, audited; unlocks after expiry', async () => {
-    const a = h.makeApp(pool);
-    for (let i = 1; i <= 5; i++) {
-      const res = await h.request(a).post(`${h.ADMIN}/auth/login`).send({ email: 'lock@test.local', password: f.WRONG_PW });
+  // Lockout (AS8, revised for A4): per account + source IP after 5 failures, account-wide after 20.
+  const proxied = () => h.makeApp(pool, { appEnv: { ...h.env, TRUST_PROXY: 1 } });
+  const attempt = (a, ip, email, pw) => h.request(a).post(`${h.ADMIN}/auth/login`).set('X-Forwarded-For', ip).send({ email, password: pw });
+  const reasons = async (publicId) =>
+    (await h.auditRows(pool, 'auth.login_failed', publicId)).map((r) => (typeof r.changes === 'string' ? JSON.parse(r.changes) : r.changes).reason);
+  const lockScopes = async (publicId) =>
+    (await h.auditRows(pool, 'auth.locked', publicId)).map((r) => (typeof r.changes === 'string' ? JSON.parse(r.changes) : r.changes).scope);
+
+  test('5 failures from one address lock the account for that address only (15 min); audited once', async () => {
+    const u = await h.createUser(pool, { email: 'src-lock@test.local', name: 'Source Lock', role: 'admin', businesses: ['loans'] });
+    const a = proxied();
+    for (let i = 1; i <= 5; i++) expect((await attempt(a, '203.0.113.10', 'src-lock@test.local', f.WRONG_PW)).status).toBe(401);
+    const blocked = await attempt(a, '203.0.113.10', 'src-lock@test.local', h.PW);
+    expect(blocked.status).toBe(401);
+    expect(blocked.body.code).toBe('INVALID_CREDENTIALS');
+    expect(blocked.headers['set-cookie']).toBeUndefined();
+    expect(await lockScopes(u.id)).toEqual(['source']);
+    expect((await reasons(u.id)).filter((r) => r === 'source_locked')).toHaveLength(1);
+    // The account itself is not locked: the owner signs in from another address.
+    const [[row]] = await pool.query("SELECT failed_login_count, locked_until FROM admin_users WHERE email = 'src-lock@test.local'");
+    expect(row).toEqual({ failed_login_count: 5, locked_until: null });
+    expect((await attempt(a, '198.51.100.20', 'src-lock@test.local', h.PW)).status).toBe(200);
+    // Blocked-source attempts do not verify the password and do not count toward the account lock.
+    const [[after]] = await pool.query("SELECT failed_login_count FROM admin_users WHERE email = 'src-lock@test.local'");
+    expect(after.failed_login_count).toBe(0);
+  });
+
+  test('the per-source lock expires after 15 minutes', async () => {
+    await h.createUser(pool, { email: 'src-expire@test.local', name: 'Source Expire', role: 'admin', businesses: ['loans'] });
+    const a = proxied();
+    for (let i = 1; i <= 5; i++) await attempt(a, '203.0.113.11', 'src-expire@test.local', f.WRONG_PW);
+    expect((await attempt(a, '203.0.113.11', 'src-expire@test.local', h.PW)).status).toBe(401);
+    await pool.query("UPDATE login_attempts SET attempted_at = NOW(3) - INTERVAL 901 SECOND WHERE email = 'src-expire@test.local'");
+    expect((await attempt(a, '203.0.113.11', 'src-expire@test.local', h.PW)).status).toBe(200);
+  });
+
+  test('a successful login resets the per-source count for that address', async () => {
+    await h.createUser(pool, { email: 'src-reset@test.local', name: 'Source Reset', role: 'admin', businesses: ['loans'] });
+    const a = proxied();
+    for (let i = 1; i <= 4; i++) await attempt(a, '203.0.113.12', 'src-reset@test.local', f.WRONG_PW);
+    // Distinct timestamps: the success must be strictly later than the earlier failures.
+    await pool.query("UPDATE login_attempts SET attempted_at = attempted_at - INTERVAL 2 SECOND WHERE email = 'src-reset@test.local'");
+    expect((await attempt(a, '203.0.113.12', 'src-reset@test.local', h.PW)).status).toBe(200);
+    await pool.query("UPDATE login_attempts SET attempted_at = attempted_at - INTERVAL 1 SECOND WHERE email = 'src-reset@test.local'");
+    for (let i = 1; i <= 4; i++) await attempt(a, '203.0.113.12', 'src-reset@test.local', f.WRONG_PW);
+    expect((await attempt(a, '203.0.113.12', 'src-reset@test.local', h.PW)).status).toBe(200);
+  });
+
+  test('unknown accounts are blocked per source the same way (no enumeration)', async () => {
+    const a = proxied();
+    for (let i = 1; i <= 6; i++) {
+      const res = await attempt(a, '203.0.113.13', 'ghost-src@test.local', f.WRONG_PW);
+      expect(res.status).toBe(401);
+      expect(res.body.code).toBe('INVALID_CREDENTIALS');
+    }
+    const [[{ n }]] = await pool.query("SELECT COUNT(*) AS n FROM login_attempts WHERE email = 'ghost-src@test.local' AND succeeded = FALSE");
+    expect(Number(n)).toBe(6);
+  });
+
+  test('20 consecutive failures across addresses lock the account everywhere for 15 minutes; unlocks after expiry', async () => {
+    const u = await h.createUser(pool, { email: 'acct-lock@test.local', name: 'Account Lock', role: 'admin', businesses: ['loans'] });
+    const a = proxied();
+    for (let i = 0; i < 20; i++) {
+      const res = await attempt(a, `203.0.113.${100 + Math.floor(i / 4)}`, 'acct-lock@test.local', f.WRONG_PW);
       expect(res.status).toBe(401);
     }
-    const locked = await h.request(a).post(`${h.ADMIN}/auth/login`).send({ email: 'lock@test.local', password: h.PW });
+    const locked = await attempt(a, '192.0.2.50', 'acct-lock@test.local', h.PW); // a fresh address
     expect(locked.status).toBe(401);
     expect(locked.body.code).toBe('INVALID_CREDENTIALS');
     expect(locked.headers['set-cookie']).toBeUndefined();
-    const [[lockUser]] = await pool.query("SELECT public_id FROM admin_users WHERE email = 'lock@test.local'");
-    const lockedAudit = (await h.auditRows(pool, 'auth.login_failed', lockUser.public_id))
-      .filter((r) => (typeof r.changes === 'string' ? JSON.parse(r.changes) : r.changes).reason === 'locked');
-    expect(lockedAudit.length).toBe(1);
-    const [[u]] = await pool.query(
-      "SELECT TIMESTAMPDIFF(SECOND, NOW(3), locked_until) AS secs, failed_login_count FROM admin_users WHERE email = 'lock@test.local'",
+    expect((await reasons(u.id)).filter((r) => r === 'locked')).toHaveLength(1);
+    expect(await lockScopes(u.id)).toEqual(['account']);
+    const [[row]] = await pool.query(
+      "SELECT TIMESTAMPDIFF(SECOND, NOW(3), locked_until) AS secs, failed_login_count FROM admin_users WHERE email = 'acct-lock@test.local'",
     );
-    expect(Number(u.secs)).toBeGreaterThan(890);
-    expect(Number(u.secs)).toBeLessThanOrEqual(900);
-    expect((await h.auditRows(pool, 'auth.locked', lockUser.public_id)).length).toBe(1);
-    await pool.query("UPDATE admin_users SET locked_until = NOW(3) - INTERVAL 1 SECOND WHERE email = 'lock@test.local'");
-    const ok = await h.request(a).post(`${h.ADMIN}/auth/login`).send({ email: 'lock@test.local', password: h.PW });
-    expect(ok.status).toBe(200);
-    const [[after]] = await pool.query("SELECT failed_login_count, locked_until FROM admin_users WHERE email = 'lock@test.local'");
+    expect(Number(row.secs)).toBeGreaterThan(890);
+    expect(Number(row.secs)).toBeLessThanOrEqual(900);
+    expect(row.failed_login_count).toBe(0);
+    await pool.query("UPDATE admin_users SET locked_until = NOW(3) - INTERVAL 1 SECOND WHERE email = 'acct-lock@test.local'");
+    expect((await attempt(a, '192.0.2.50', 'acct-lock@test.local', h.PW)).status).toBe(200);
+    const [[after]] = await pool.query("SELECT failed_login_count, locked_until FROM admin_users WHERE email = 'acct-lock@test.local'");
     expect(after).toEqual({ failed_login_count: 0, locked_until: null });
   });
 

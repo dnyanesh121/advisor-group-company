@@ -26,7 +26,7 @@ describe('approved fixed values', () => {
     expect(SECURITY.rateLimits.adminLogin).toEqual({ windowMs: 900_000, max: 10 });
     expect(SECURITY.rateLimits.adminApi).toEqual({ windowMs: 900_000, max: 300 });
     expect(SECURITY.rateLimits.csvExport).toEqual({ windowMs: 3_600_000, max: 10 });
-    expect(SECURITY.lockout).toEqual({ failedAttempts: 5, durationMs: 900_000 });
+    expect(SECURITY.lockout).toEqual({ failedAttempts: 5, accountFailedAttempts: 20, durationMs: 900_000 });
   });
 
   test('password policy 12-128 (AS9)', () => {

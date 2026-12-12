@@ -40,7 +40,17 @@ function createApp({ env, logger, pool, sms = createSmsFromEnv(env, { pool, logg
   app.use(httpLogger(logger));
   mountProxyDiagnostics(app, { env, logger }); // TEMPORARY (P2-02); off unless PROXY_DIAGNOSTICS=true
   // JSON API only: the strictest content security policy (design §5.3).
-  app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } }));
+  // JSON/CSV API: nothing may be loaded, framed or submitted. useDefaults:false keeps helmet from
+  // merging its website directives (script-src 'self', style-src https: ...) into this policy (A3).
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: { defaultSrc: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"], frameAncestors: ["'none'"] },
+      },
+      frameguard: { action: 'deny' },
+    }),
+  );
 
   // Same text as the legacy backend (BL9).
   app.get('/', (req, res) => {
