@@ -1,6 +1,7 @@
 # Netlify response headers for every page and asset (copied to dist/ by Vite).
 # Keep in step with tests/securityHeaders.test.js. If the enquiry API moves (VITE_API_URL),
-# change connect-src below in the same release, or the contact forms cannot send.
+# the build adds its origin to connect-src in dist/_headers (config/apiCsp.js); update
+# connect-src below in the same release once the old API is retired.
 #
 # External origins the site uses:
 #   fonts.googleapis.com  Google Fonts stylesheets (@import in the CSS)

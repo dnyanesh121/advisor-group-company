@@ -51,10 +51,18 @@ function startServer(extraEnv) {
   return { child, logs, started, exited, stderr: () => stderr };
 }
 
+/**
+ * The signal tests need POSIX signals. On Windows, Node's child.kill('SIGTERM' | 'SIGINT')
+ * terminates the child at once (like SIGKILL): its signal handlers never run and the exit code
+ * is null, so these tests cannot pass there whatever the server does. Production (Linux,
+ * systemd) and CI (ubuntu-latest) deliver real signals, and the tests always run there.
+ */
+const posixSignals = process.platform === 'win32' ? test.skip : test;
+
 describe('process entry point (node src/server.js)', () => {
   jest.setTimeout(30_000);
 
-  test.each(['SIGTERM', 'SIGINT'])('starts, answers /health and exits 0 on %s', async (signal) => {
+  posixSignals.each(['SIGTERM', 'SIGINT'])('starts, answers /health and exits 0 on %s', async (signal) => {
     const port = await freePort();
     const srv = startServer({ PORT: String(port) });
     await srv.started;
@@ -70,7 +78,7 @@ describe('process entry point (node src/server.js)', () => {
     expect(srv.logs.find((l) => l.msg === 'shutting down')).toMatchObject({ reason: signal, timeoutMs: 10_000 });
   });
 
-  test('forces exit 1 after 10 s when an in-flight request blocks the shutdown', async () => {
+  posixSignals('forces exit 1 after 10 s when an in-flight request blocks the shutdown', async () => {
     const port = await freePort();
     const srv = startServer({ PORT: String(port) });
     await srv.started;

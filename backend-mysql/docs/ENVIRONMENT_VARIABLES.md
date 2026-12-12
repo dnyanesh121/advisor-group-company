@@ -1,0 +1,76 @@
+# Environment variables reference
+
+Source of truth: `backend-mysql/src/config/env.js` (validated with zod at start; errors list
+variable **names** only, never values). Check a configuration without starting the API:
+
+```bash
+npm run check:config            # local: reads backend-mysql/.env outside production
+npm run check:config -- --db    # also connects: SELECT 1 and the negotiated TLS version
+sudo /opt/fa-api/bin/fa-api-run npm run check:config -- --db   # on the EC2 instance
+```
+
+`check:config` prints a summary in which secrets, user names and host names show only as
+`set` / `not set`, and warns about risky production values (`TRUST_PROXY=0`,
+`PROXY_DIAGNOSTICS=true`, a non-loopback `HOST`, migration credentials in the service
+environment). With `--db` in production it fails if the connection is not encrypted.
+
+Where values live:
+
+| Environment | Non-secret values | Secrets |
+|---|---|---|
+| Local development | `backend-mysql/.env` (git-ignored; template `.env.example`) | same file, local-only test values |
+| Tests | `backend-mysql/.env.test` (git-ignored), disposable local database only | same file |
+| CI | workflow `env:` (throwaway MySQL container) | none needed |
+| Render (current production) | Render dashboard | Render dashboard |
+| AWS EC2 (planned) | `/etc/fa-api/config.env` (root 0644), template `deploy/aws/env/config.env.example` | `/etc/fa-api/secrets.env` (root 0600) rendered from Secrets Manager `fa-api/prod/runtime` |
+
+A `.env` file is **never** read when `NODE_ENV=production`.
+
+## Backend (API)
+
+| Variable | Required | Default | Production (AWS) value | Secret | Notes |
+|---|---|---|---|---|---|
+| `NODE_ENV` | yes in prod | `development` | `production` | no | Enables the production checks below. Migration commands refuse to run unless it is set explicitly. |
+| `PORT` | no | `5000` | `5000` | no | nginx proxies to `127.0.0.1:5000`. |
+| `HOST` | no | unset → `127.0.0.1` in production, all interfaces otherwise | **leave unset** | no | `check:config` warns on a non-loopback value in production. |
+| `LOG_LEVEL` | no | `info` | `info` | no | `fatal` … `trace`, `silent`. |
+| `TRUST_PROXY` | no | `0` | `1` (nginx only) | no | Number of trusted proxy hops; must match nginx's `X-Forwarded-For $remote_addr`. Drives rate limits, lockout and audit IPs. `2` only if an ALB is added in front of nginx. |
+| `PROXY_DIAGNOSTICS` | no | `false` | `false` | no | Temporary measurement aid (P2-02). `check:config` warns if `true`. |
+| `DB_HOST` | yes | – | TiDB Cloud endpoint host name | no (but do not publish) | Must match the TLS certificate (host name is verified). Never an IP address in production. |
+| `DB_PORT` | no | `3306` | `4000` (confirm in the TiDB Cloud console) | no | |
+| `DB_USER` | yes | – | application account | **yes** | Table-level grants only (`deploy/aws/sql/app-grants.sql`). |
+| `DB_PASSWORD` | yes | – | | **yes** | Letters and digits only (systemd file format). |
+| `DB_MIGRATION_USER` | no | – | **not** in the service environment | **yes** | Both or neither. Used only by `migrate`, `migrate:status`, `migrate:rollback`; supplied by `run-migrations.sh` for one command. |
+| `DB_MIGRATION_PASSWORD` | no | – | as above | **yes** | |
+| `DB_NAME` | yes | – | `advisor_group_company` | no | `^[A-Za-z0-9_]+$`. |
+| `DB_SSL` | yes in prod | `false` | `true` | no | Production refuses `false`. |
+| `DB_SSL_CA` | no | Node's built-in CA list | unset, or `/etc/fa-api/tidb-ca.pem` if TiDB Cloud provides a cluster CA | no | PEM text or a file path; use a path in systemd files. |
+| `DB_POOL_MAX` | no | `10` | `10` | no | 1–50. Keep below the cluster's connection limit minus migrations (5) and operators. |
+| `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` | no | `false` | `false` | no | Local MySQL without TLS only; refused in production. |
+| `SESSION_COOKIE_NAME` | no | `__Host-fa_admin_sid` | default | no | Production requires the `__Host-` prefix (HTTPS only). Local HTTP development may use `fa_admin_sid`. |
+| `CORS_PUBLIC_ORIGINS` | yes in prod | empty | `https://advisor-group-company.netlify.app` (+ any custom domain, decision E4) | no | Exact origins, comma-separated, `https://` only in production. Without it the API refuses to start in production. |
+| `CORS_ADMIN_ORIGINS` | no | empty | empty | no | No admin web UI exists. |
+| `FAST2SMS_API_KEY` | no | – | unset while SMS is switched off in code | **yes** | With SMS disabled (`SECURITY.sms.sendingEnabled = false`) every SMS is recorded as `skipped/sms_disabled`. |
+
+Fixed in code, not configurable (`src/config/security.js`, `src/server.js`): body limits
+(16 kB public, 50 kB admin), rate limits (5 enquiries / 10 min per IP; 10 logins / 15 min per
+IP), login lockout (5 per account + IP, 20 per account, 15 min), session lifetimes, HTTP
+keep-alive 65 s, shutdown timeout 10 s.
+
+## Deployment scripts (EC2, `deploy/aws/scripts`)
+
+| Variable | Used by | Meaning |
+|---|---|---|
+| `FA_API_DIR` | `fa-api-run` | Release directory to run in (default `/opt/fa-api/current`). |
+| `FA_API_EXTRA_ENV` | `fa-api-run` | Extra environment file (used by `run-migrations.sh` for the migration credentials). |
+| `MIGRATION_SECRET_ID` | `run-migrations.sh` | Read migration credentials from this Secrets Manager secret instead of prompting (decision AWS-11). |
+| `HEALTH_TRIES` | `healthcheck.sh` | Attempts, 2 s apart (default 15). |
+
+## Frontend (Netlify build)
+
+| Variable | Required | Value | Notes |
+|---|---|---|---|
+| `VITE_API_URL` | yes | today `https://advisor-group-mysql-api.onrender.com`; after the AWS cutover `https://<api-domain>` | Origin only, no trailing slash, `https://`. Baked in at build time; the build also writes it into the `connect-src` of `_headers` (`frontend/config/apiCsp.js`). Changing it requires a new Netlify deploy. No fallback: a missing or invalid value makes every form submission fail with a configuration error. |
+
+The AMFI ARN for the mutual-fund disclaimer is a source constant, not an environment variable:
+`AMFI_ARN` in `frontend/src/config/regulatory.js` (decision A2; only `ARN-<digits>` is shown).

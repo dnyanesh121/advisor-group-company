@@ -66,17 +66,12 @@
   margin-bottom: 6px;
 }
 
-/* 4 line ke baad "..." */
+/* Approved texts are shown in full: no line clamp (they must not appear shortened). */
 .blog-card__body p {
   font-size: 12px;
   line-height: 1.55;
   color: #222;
   text-align: justify;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 @media (max-width: 960px) {

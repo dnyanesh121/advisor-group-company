@@ -148,6 +148,16 @@ async function updateUser(pool, { ctx, actorPublicId, publicId, changes }) {
     if (sets.length) {
       await conn.query(`UPDATE admin_users SET ${sets.join(', ')} WHERE id = ?`, [...params, u.id]);
       if (revoke) audit.sessionsRevoked = await revokeAllForAdmin(conn, u.id);
+      if (audit.isActive && !changes.isActive) {
+        // A1 (decision pending): deactivation does NOT unassign. The audit row records how many
+        // open enquiries stay assigned, so staff can reassign them (GET /enquiries?assignedTo=<id>).
+        const [[{ n }]] = await conn.query(
+          `SELECT COUNT(*) AS n FROM enquiries e JOIN enquiry_statuses s ON s.id = e.status_id
+           WHERE e.assigned_admin_id = ? AND e.deleted_at IS NULL AND s.is_terminal = FALSE`,
+          [u.id],
+        );
+        audit.openAssignedEnquiries = Number(n);
+      }
       const action = changes.isActive === false && audit.isActive ? 'user.deactivated' : 'user.updated';
       await recordAudit(conn, { ...ctx, action, entityType: 'admin_user', entityId: publicId, changes: audit });
     }
@@ -162,14 +172,17 @@ async function setGrants(pool, { ctx, publicId, businesses }) {
   return withTransaction(pool, async (conn) => {
     const u = await findUser(conn, publicId, { forUpdate: true });
     const grants = await resolveGrants(conn, u.role_code, businesses);
-    const before = await grantsOf(conn, u.id);
+    // Locking (current) reads under the user-row lock held above: the audited "before" list and
+    // the response reflect grants committed while this request waited (TiDB plain reads would
+    // return the transaction's start snapshot).
+    const before = await grantsOf(conn, u.id, { forUpdate: true });
     await conn.query('DELETE FROM admin_business_access WHERE admin_id = ?', [u.id]);
     for (const g of grants) {
       await conn.query('INSERT INTO admin_business_access (admin_id, business_id, granted_by) VALUES (?, ?, ?)', [u.id, g.id, ctx.adminId]);
     }
     const after = grants.map((g) => g.slug).sort();
     await recordAudit(conn, { ...ctx, action: 'user.grants_changed', entityType: 'admin_user', entityId: publicId, changes: { from: [...before].sort(), to: after } });
-    return getUser(conn, publicId);
+    return getUser(conn, publicId, { forUpdate: true });
   });
 }
 

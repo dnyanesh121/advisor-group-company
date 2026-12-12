@@ -80,11 +80,7 @@
   font-size: 12.5px;
   line-height: 1.5;
   color: #444;
-  /* 2 line ke baad ... */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  /* Full description is shown (no 2-line clamp): the text explains the product and its terms. */
 }
 
 .loan-card__actions {

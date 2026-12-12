@@ -33,7 +33,11 @@ function capture() {
 }
 
 /** A pool where every query succeeds with no rows: login of any email → unknown account → 401. */
-const emptyPool = { query: jest.fn().mockResolvedValue([[]]), getConnection: jest.fn() };
+const emptyPool = {
+  // The per-source lockout check counts login_attempts (0 here); every other query returns no rows.
+  query: jest.fn(async (sql) => (/FROM login_attempts/.test(sql) ? [[{ n: 0 }]] : [[]])),
+  getConnection: jest.fn(),
+};
 const baseEnv = { TRUST_PROXY: 0, SESSION_COOKIE_NAME: 'fa_admin_sid', CORS_ADMIN_ORIGINS: [], CORS_PUBLIC_ORIGINS: [] };
 const sms = { enabled: false, skipReason: 'sms_disabled', dispatchSoon: jest.fn() };
 const BODY = { email: 'tp-test@example.invalid', password: 'not-a-real-password' };

@@ -150,8 +150,10 @@ function parseCsv(text) {
  * every run exercises the race: on TiDB the request's plain reads see the snapshot taken before
  * the commit, its locking reads the committed values. If the request finishes without reaching
  * a locking read, or its locking read completes while the lock is held, this throws.
+ * `lockReadPattern` selects which of the request's locking reads is the contended one (default:
+ * the first); earlier locking reads on other rows are let through.
  */
-async function commitWhileRequestWaits(pool, { lockSql, lockParams = [], writes = [], timeoutMs = 10000 }, send) {
+async function commitWhileRequestWaits(pool, { lockSql, lockParams = [], writes = [], timeoutMs = 10000, lockReadPattern = /./ }, send) {
   let lockReadSent;
   const reachedLockRead = new Promise((resolve) => (lockReadSent = resolve));
   const instrumented = Object.create(pool);
@@ -169,7 +171,9 @@ async function commitWhileRequestWaits(pool, { lockSql, lockParams = [], writes 
       const pending = query(sql, params);
       const text = String(sql && sql.sql ? sql.sql : sql);
       // Wrapped in an object: resolving with the promise itself would wait for the query.
-      if (inTransaction && /\bFOR UPDATE\s*$/.test(text)) lockReadSent({ pending, threadId: conn.connection.threadId, text });
+      if (inTransaction && /\bFOR UPDATE\s*$/.test(text) && lockReadPattern.test(text)) {
+        lockReadSent({ pending, threadId: conn.connection.threadId, text });
+      }
       return pending;
     };
     return conn;

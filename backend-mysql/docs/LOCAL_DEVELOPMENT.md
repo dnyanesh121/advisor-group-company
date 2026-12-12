@@ -183,12 +183,13 @@ npm run migrate:status
 Remove-Item Env:DB_MIGRATION_USER, Env:DB_MIGRATION_PASSWORD
 ```
 
-Expected: three migrations applied, none pending:
+Expected: four migrations applied, none pending:
 
 ```
 20261205000001_initial_schema.js
 20261205000002_reference_data.js
 20261206000001_drop_legacy_mongo_id.js
+20261207000001_enquiry_required_fields_audit_indexes.js
 ```
 
 The database then holds 13 tables (plus Knex's two bookkeeping tables), the six
@@ -199,7 +200,7 @@ businesses, four statuses and three roles, and **zero** enquiries (fresh start).
 >
 > `npm run migrate:rollback` undoes **one batch** (the most recent `npm run migrate`), newest
 > migration first. Locally it needs no confirmation, so on a fresh database it undoes all
-> three migrations and **drops every table**. Pass the migration account the same way as
+> four migrations and **drops every table**. Pass the migration account the same way as
 > above. To start over locally, either run it once and migrate again, or drop and recreate
 > `fa_dev` (section 2). Production safeguards: see "Migration rollback safety" in the README.
 
@@ -295,16 +296,17 @@ values). Anything else is `400`.
 curl -i http://localhost:5000/api/contact \
   -H 'Content-Type: application/json' \
   -H 'Origin: http://localhost:5173' \
-  --data-binary '{"name":"Local Test Two","email":"","mobile":"9000000002","subject":"Local test subject","message":"Local development test enquiry from form 2."}'
+  --data-binary '{"name":"Local Test Two","email":"local.test.two@example.com","mobile":"9000000002","subject":"Local test subject","message":"Local development test enquiry from form 2."}'
 ```
 
-This form sends no `interest`, so the enquiry is Unassigned. Empty optional fields
-mean "not supplied".
+This form sends no `interest`, so the enquiry is Unassigned. Name, mobile, email and
+message are required (an empty `email` gets `400` "Email is required"); `subject` is
+optional, and an empty optional field means "not supplied".
 
 ### 8.4 PowerShell
 
 ```powershell
-$body = '{"name":"Local Test Two","email":"","mobile":"9000000002","subject":"Local test subject","message":"Local development test enquiry from form 2."}'
+$body = '{"name":"Local Test Two","email":"local.test.two@example.com","mobile":"9000000002","subject":"Local test subject","message":"Local development test enquiry from form 2."}'
 $body | curl.exe -i http://localhost:5000/api/contact -H "Content-Type: application/json" -H "Origin: http://localhost:5173" --data-binary '@-'
 ```
 
@@ -314,6 +316,7 @@ $body | curl.exe -i http://localhost:5000/api/contact -H "Content-Type: applicat
 |---|---|
 | `"mobile":"12345"` | `400` (exactly 10 digits) |
 | `"interest":"insurance"` (wrong case) | `400` (unknown interest) |
+| Form 2 with `"email":""` | `400` (`Email is required`) |
 | `Origin: http://evil.example` | `403 ORIGIN_NOT_ALLOWED` |
 | `Content-Type: text/plain` | `415` |
 | Body over 16 kB | `413` |
@@ -341,7 +344,9 @@ The admin API (`/api/v1/admin/...`) uses a session cookie plus a CSRF token:
 * Every non-GET admin request must send that token in the `X-CSRF-Token` header,
   otherwise `403 CSRF_INVALID`. `GET /api/v1/admin/auth/me` returns it again.
 * Sessions expire after 30 minutes idle or 8 hours in total. 10 login attempts per
-  15 minutes per IP; 5 wrong passwords lock the account for 15 minutes.
+  15 minutes per IP. 5 wrong passwords for one account from one IP lock that account for
+  that IP for 15 minutes; 20 wrong passwords for one account from all IPs together lock the
+  account for 15 minutes.
 
 The cookie jar file holds a live session token: keep it out of the repository (the
 example uses a temporary file) and delete it afterwards.

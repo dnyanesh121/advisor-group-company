@@ -25,7 +25,9 @@ const RocketIcon = () => (
   </svg>
 );
 
-// Naya job add karna ho to bas yahan ek object jod do
+// Naya job add karna ho to bas yahan ek object jod do.
+// applyHref: only a destination that really works (the site has no application page yet).
+// Without applyHref (and without an onApply handler) the card shows no Apply button.
 const JOBS = [
   {
     id: 'accounts-manager',
@@ -35,7 +37,6 @@ const JOBS = [
     location: 'Goregaon East, Mumbai',
     experience: '10+ Years',
     skills: ['Tally', 'GST/TDS', 'Financial MIS'],
-    applyHref: '/careers/apply?role=accounts-manager',
   },
   {
     id: 'sales-executive',
@@ -45,7 +46,6 @@ const JOBS = [
     location: 'Goregaon East, Mumbai',
     experience: '0–3 Years',
     skills: ['Retail Sales', 'Insurance'],
-    applyHref: '/careers/apply?role=sales-executive',
   },
   {
     id: 'ops-manager',
@@ -55,7 +55,6 @@ const JOBS = [
     location: 'Mumbai-Goregaon East',
     experience: '5+ Years',
     skills: ['Tally', 'GST/TDS', 'Financial MIS'],
-    applyHref: '/careers/apply?role=ops-manager',
   },
   {
     id: 'telecaller',
@@ -65,7 +64,6 @@ const JOBS = [
     location: 'Malad East, Mumbai',
     experience: '0–3 Years',
     skills: ['Telecalling', 'Customer Handling', 'Lead Follow-up', 'CRM', 'MS Excel', 'Documentation'],
-    applyHref: '/careers/apply?role=telecaller',
   },
     {
     id: 'acc-manager',
@@ -75,7 +73,6 @@ const JOBS = [
     location: 'Goregaon East, Mumbai',
     experience: '0–3 Years',
     skills: ['IRDAI Compliance · Policy Management · SOPs · Customer Support · MS Excel'],
-    applyHref: '/careers/apply?role=telecaller',
   },
 ];
 
@@ -83,7 +80,7 @@ const JOBS = [
  * Reusable job-listing section.
  * Props:
  *  title (navy), highlight (red), subtitle
- *  jobs      : [{ id, title, type, department, location, experience, skills[], applyHref }]
+ *  jobs      : [{ id, title, type, department, location, experience, skills[], applyHref? }]
  *  onApply   : (job) => void   — applyHref ki jagah modal/form kholna ho to ye do
  *  buttonText: default "Apply Now"
  *  id        : section id
@@ -144,11 +141,11 @@ export default function OpenPositions({
                   <a className="op-card__btn" href={job.applyHref}>
                     {buttonText}
                   </a>
-                ) : (
-                  <button type="button" className="op-card__btn" onClick={() => onApply?.(job)}>
+                ) : onApply ? (
+                  <button type="button" className="op-card__btn" onClick={() => onApply(job)}>
                     {buttonText}
                   </button>
-                )}
+                ) : null}
               </li>
             );
           })}

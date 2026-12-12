@@ -1,0 +1,47 @@
+name: deploy-config-ci
+
+# Static checks of the AWS deployment files (deploy/aws/). Nothing is deployed and no AWS
+# credentials are used. The consistency tests between these files and the application run in
+# backend-mysql-ci (tests/unit/deployConfig.test.js).
+
+on:
+  push:
+    paths:
+      - 'deploy/**'
+      - '.github/workflows/deploy-config-ci.yml'
+  pull_request:
+    paths:
+      - 'deploy/**'
+      - '.github/workflows/deploy-config-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck (warnings fail the build)
+        run: shellcheck -S warning deploy/aws/scripts/*.sh deploy/aws/scripts/fa-api-run
+      - name: nginx -t on Ubuntu 24.04 (the target OS) with a throw-away self-signed certificate
+        run: |
+          docker run --rm -v "$PWD/deploy/aws:/d:ro" ubuntu:24.04 bash -euo pipefail -c '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq >/dev/null
+            apt-get install -y -qq nginx openssl >/dev/null
+            mkdir -p /etc/letsencrypt/live/api.example.com /var/www/certbot
+            openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=api.example.com \
+              -keyout /etc/letsencrypt/live/api.example.com/privkey.pem \
+              -out /etc/letsencrypt/live/api.example.com/fullchain.pem 2>/dev/null
+            rm -f /etc/nginx/sites-enabled/default
+            # The runner container has no IPv6: drop the [::] listeners for this test only.
+            grep -v "listen \[::\]" /d/nginx/00-default-deny.conf > /etc/nginx/sites-enabled/00-default-deny
+            sed "s/<api-domain>/api.example.com/g" /d/nginx/fa-api.conf | grep -v "listen \[::\]" > /etc/nginx/sites-enabled/fa-api
+            nginx -t'
+      - name: systemd unit syntax
+        run: |
+          sed -e 's#^EnvironmentFile=.*##' -e 's#^User=.*#User=root#' -e 's#^Group=.*#Group=root#' \
+              -e 's#/opt/fa-api/current#/tmp#' -e "s#/usr/bin/node#$(command -v node)#" \
+              deploy/aws/systemd/fa-api.service > "$RUNNER_TEMP/fa-api.service"
+          systemd-analyze verify "$RUNNER_TEMP/fa-api.service"

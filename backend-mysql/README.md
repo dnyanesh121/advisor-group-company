@@ -72,7 +72,9 @@ Failed SMS are never retried automatically: an admin uses
 
 `GET /api/v1/admin/enquiries/export` takes the list filters, returns UTF-8 CSV with a
 BOM, `Cache-Control: no-store`, formula-injection protection, 10 exports / hour / user,
-and writes an `enquiry.exported` audit row (filters and row count only). Exported
+and writes an `enquiry.exported` audit row (filters and row count only). If the download
+stops part-way (client disconnect or a server error), a second `enquiry.export_incomplete`
+audit row records how many rows were written and why. Exported
 files contain customer data: follow the handling rules in design §4.12.
 
 Date filters (`from`, `to`; also on `GET /api/v1/admin/enquiries`): a date only
@@ -93,7 +95,7 @@ and signs out. Step-by-step guide for non-technical staff:
 Historical: D7 planned to hand MySQL enquiries back to the MongoDB backend if the cutover
 were rolled back. That backend, its Render service and its database have been deleted, so
 **there is no rollback target**. Problems are fixed forward in this backend (see
-[docs/DEPLOYMENT_AWS.md](docs/DEPLOYMENT_AWS.md) §8). The admin export
+[docs/ROLLBACK_RUNBOOK.md](docs/ROLLBACK_RUNBOOK.md)). The admin export
 (`GET /api/v1/admin/enquiries/export`, see *CSV export*) remains the way to take enquiries
 out of MySQL; the file contains PII: handle it as design §10.3 requires.
 
@@ -115,17 +117,31 @@ npm run dev                 # or npm start; stop with Ctrl+C
 bash scripts/local-enquiry-examples.sh   # one enquiry per website form, local API only
 ```
 
-## AWS deployment (planned)
+## AWS deployment (prepared, not deployed)
 
-**[docs/DEPLOYMENT_AWS.md](docs/DEPLOYMENT_AWS.md)**: the proposed EC2 + private RDS MySQL
-8.4 setup, database accounts, secrets, nginx and `TRUST_PROXY`, systemd, backups,
-deployment and migration runbook, rollback, monitoring, checklist and the open decisions.
-It is a plan for review: no AWS resources exist yet.
+Target: one **AWS EC2** instance (Ubuntu 24.04, Node.js 22) behind **nginx with Let's
+Encrypt HTTPS**, run by **systemd**, using the existing **TiDB Cloud** database; the frontend
+stays on Netlify. No AWS resources exist yet; the API currently runs on Render.
 
-**Database status:**
-- **Current, temporary database:** TiDB Cloud; see [docs/database/TIDB-PRODUCTION.md](docs/database/TIDB-PRODUCTION.md).
-- **Intended future production database:** Amazon RDS for MySQL 8.4, with the API on AWS EC2.
-- **Moving from TiDB Cloud to RDS** needs a separately tested and approved data and schema migration (DEPLOYMENT_AWS.md, section 7.8). It has not happened.
+| Document | Contents |
+|---|---|
+| [docs/DEPLOYMENT_AWS.md](docs/DEPLOYMENT_AWS.md) | architecture, AWS resources, network, TiDB connectivity and least-privilege accounts, secrets, nginx/`TRUST_PROXY`, systemd, first deployment, releases, verification, monitoring, decisions |
+| [../deploy/aws/](../deploy/aws/README.md) | the nginx, systemd, CloudWatch and logrotate files and the setup/deploy/rollback/migration scripts |
+| [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md) | go-live checklist (done / pending) |
+| [docs/ROLLBACK_RUNBOOK.md](docs/ROLLBACK_RUNBOOK.md) | rollback of code, configuration, database and frontend |
+| [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md) | every variable and its production value |
+| [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md) | TiDB Cloud backups, restore and restore drill |
+
+Check a configuration without starting the API (never prints secrets):
+
+```bash
+npm run check:config            # validate the environment
+npm run check:config -- --db    # also connect: SELECT 1 and the negotiated TLS version
+```
+
+**Database:** TiDB Cloud (`advisor_group_company`) stays the production database; there is
+no move to RDS. TiDB differences and read-only checks:
+[docs/database/TIDB-PRODUCTION.md](docs/database/TIDB-PRODUCTION.md).
 
 Database design and ER diagram: [docs/database/DATABASE-DESIGN.md](docs/database/DATABASE-DESIGN.md).
 

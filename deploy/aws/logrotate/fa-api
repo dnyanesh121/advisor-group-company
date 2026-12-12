@@ -1,0 +1,15 @@
+# /etc/logrotate.d/fa-api
+# Local copies only; CloudWatch Logs keeps the long-term history (retention: decision AWS-10).
+/var/log/fa-api/app.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 syslog adm
+    sharedscripts
+    postrotate
+        /usr/lib/rsyslog/rsyslog-rotate
+    endscript
+}

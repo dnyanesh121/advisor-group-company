@@ -140,10 +140,26 @@ describe('users management (users.manage, super_admin only)', () => {
     expect((await h.as(app, ts).get('/auth/me')).status).toBe(401);
     const [[row]] = await pool.query('SELECT COUNT(*) AS n FROM admin_users WHERE public_id = ?', [target.id]);
     expect(Number(row.n)).toBe(1);
-    expect((await h.auditRows(pool, 'user.deactivated', target.id))[0].changes).toMatchObject({ isActive: { from: true, to: false } });
+    expect((await h.auditRows(pool, 'user.deactivated', target.id))[0].changes).toMatchObject({ isActive: { from: true, to: false }, openAssignedEnquiries: 0 });
     const loginRes = await h.request(h.makeApp(pool)).post(`${h.ADMIN}/auth/login`).send({ email: 'leaver@test.local', password: h.PW });
     expect(loginRes.status).toBe(401);
     expect((await h.as(app, s.super).patch(`/users/${target.id}`).send({ isActive: true })).body.data.isActive).toBe(true);
+  });
+
+  test('deactivation keeps assignments (A1 pending) and audits the number of open enquiries still assigned', async () => {
+    const t = await h.createUser(pool, { email: 'leaver-open@test.local', name: 'Leaver Open', role: 'admin', businesses: ['loans'] });
+    const [[admin]] = await pool.query('SELECT id FROM admin_users WHERE public_id = ?', [t.id]);
+    const ids = [];
+    for (let i = 0; i < 4; i++) ids.push(await h.insertEnquiry(pool, { business: 'loans', deleted: i === 3 }));
+    await pool.query('UPDATE enquiries SET assigned_admin_id = ? WHERE public_id IN (?)', [admin.id, ids]);
+    await pool.query("UPDATE enquiries SET status_id = (SELECT id FROM enquiry_statuses WHERE code = 'closed') WHERE public_id = ?", [ids[2]]);
+    // Open: ids[0] and ids[1]. Not counted: ids[2] (closed, terminal) and ids[3] (deleted).
+    expect((await h.as(app, s.super).patch(`/users/${t.id}`).send({ isActive: false })).status).toBe(200);
+    expect((await h.auditRows(pool, 'user.deactivated', t.id))[0].changes).toMatchObject({ openAssignedEnquiries: 2 });
+    const [[{ n }]] = await pool.query('SELECT COUNT(*) AS n FROM enquiries WHERE assigned_admin_id = ?', [admin.id]);
+    expect(Number(n)).toBe(4); // nothing was unassigned
+    const list = await h.as(app, s.super).get(`/enquiries?assignedTo=${t.id}`);
+    expect(list.body.meta.total).toBe(3); // staff find them to reassign (deleted rows are never listed)
   });
 
   test('PUT grants replaces company access; applies on the next request; audited', async () => {
@@ -274,5 +290,55 @@ describe('locking reads: admin user changes after a lock wait (MySQL 8 and TiDB)
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ id: t.id, name: 'Race Grants Renamed', businesses: ['insurance'] });
     expect(await h.auditRows(pool, 'user.updated', t.id)).toHaveLength(1);
+  });
+  test('PUT grants that waited for the row lock audits the grants committed meanwhile as "from", and returns the new grants', async () => {
+    const t = await h.createUser(pool, { email: 'race-setgrants@test.local', name: 'Race Set Grants', role: 'admin', businesses: ['loans'] });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      {
+        lockSql: lockUser,
+        lockParams: [t.id],
+        writes: [
+          ['DELETE FROM admin_business_access WHERE admin_id = (SELECT id FROM admin_users WHERE public_id = ?)', [t.id]],
+          [
+            "INSERT INTO admin_business_access (admin_id, business_id) SELECT u.id, b.id FROM admin_users u, businesses b WHERE u.public_id = ? AND b.slug = 'insurance'",
+            [t.id],
+          ],
+        ],
+      },
+      (p) => h.as(h.makeApp(p), s.super).put(`/users/${t.id}/businesses`).send({ businesses: ['real-estate'] }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ id: t.id, businesses: ['real-estate'] });
+    const audit = await h.auditRows(pool, 'user.grants_changed', t.id);
+    expect(audit.map((a) => a.changes)).toEqual([{ from: ['insurance'], to: ['real-estate'] }]);
+  });
+});
+
+describe('locking reads: business changes after a lock wait (MySQL 8 and TiDB)', () => {
+  const lockBusiness = 'SELECT id FROM businesses WHERE slug = ? FOR UPDATE';
+
+  test('PATCH that waited for the row lock sees the committed rename: a no-op, no audit row, current values returned', async () => {
+    await h.as(app, s.super).post('/businesses').send({ slug: 'race-co', name: 'Race Co', sortOrder: 20 });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      { lockSql: lockBusiness, lockParams: ['race-co'], writes: [["UPDATE businesses SET name = 'Race Co Renamed', sort_order = 21 WHERE slug = 'race-co'"]] },
+      (p) => h.as(h.makeApp(p), s.super).patch('/businesses/race-co').send({ name: 'Race Co Renamed' }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ slug: 'race-co', name: 'Race Co Renamed', isActive: true, sortOrder: 21 });
+    expect(await h.auditRows(pool, 'business.updated', 'race-co')).toHaveLength(0);
+  });
+
+  test('PATCH that waited for the row lock audits the committed value as "from"', async () => {
+    await h.as(app, s.super).post('/businesses').send({ slug: 'race-co-two', name: 'Race Co Two', sortOrder: 22 });
+    const res = await h.commitWhileRequestWaits(
+      pool,
+      { lockSql: lockBusiness, lockParams: ['race-co-two'], writes: [["UPDATE businesses SET sort_order = 23 WHERE slug = 'race-co-two'"]] },
+      (p) => h.as(h.makeApp(p), s.super).patch('/businesses/race-co-two').send({ sortOrder: 24 }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.data.sortOrder).toBe(24);
+    expect((await h.auditRows(pool, 'business.updated', 'race-co-two')).map((a) => a.changes)).toEqual([{ sortOrder: { from: 23, to: 24 } }]);
   });
 });

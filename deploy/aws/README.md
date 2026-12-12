@@ -1,0 +1,58 @@
+# deploy/aws — EC2 configuration for the backend API
+
+Files to run `backend-mysql` on one Ubuntu 24.04 EC2 instance behind nginx (Let's Encrypt), as a
+systemd service, against the existing TiDB Cloud database. The full guide, with reasons and
+decisions, is [`backend-mysql/docs/DEPLOYMENT_AWS.md`](../../backend-mysql/docs/DEPLOYMENT_AWS.md).
+
+**Nothing here creates AWS resources or touches production.** The scripts run on the instance,
+as root, and print no secret values.
+
+| Path | Installed as | Purpose |
+|---|---|---|
+| `nginx/fa-api.conf` | `/etc/nginx/sites-available/fa-api` (`<api-domain>` replaced) | HTTPS reverse proxy to `127.0.0.1:5000`, `X-Forwarded-For $remote_addr`, 64 kB body limit, TLS 1.2/1.3 |
+| `nginx/00-default-deny.conf` | `/etc/nginx/sites-available/00-default-deny` | refuses requests for unknown host names |
+| `systemd/fa-api.service` | `/etc/systemd/system/fa-api.service` | hardened unit running `node src/server.js` as `fa-api` |
+| `env/config.env.example` | `/etc/fa-api/config.env` (0644) | non-secret settings |
+| `env/secrets.env.example` | `/etc/fa-api/secrets.env` (0600) | template only; render with `render-secrets.sh` |
+| `env/migration.env.example` | never installed | documents the migration secret's keys |
+| `logrotate/30-fa-api-rsyslog.conf` | `/etc/rsyslog.d/30-fa-api.conf` | journal → `/var/log/fa-api/app.log` |
+| `logrotate/fa-api` | `/etc/logrotate.d/fa-api` | daily rotation, 14 kept |
+| `sql/app-grants.sql` | run once in TiDB Cloud | least-privilege table grants for the application account |
+| `cloudwatch/amazon-cloudwatch-agent.json` | CloudWatch agent config | logs and memory/disk metrics |
+| `cloudwatch/alarms.md` | – | metric filters and alarms to create |
+| `ssh/99-fa-hardening.conf` | `/etc/ssh/sshd_config.d/` | only if SSH is used at all (Session Manager recommended) |
+| `scripts/setup-server.sh` | – | one-time bootstrap (packages, Node 22, users, unit, logs, nginx, certificate) |
+| `scripts/render-secrets.sh` | – | Secrets Manager → `/etc/fa-api/secrets.env` |
+| `scripts/deploy-release.sh` | – | install, pre-flight, switch, health check, automatic rollback |
+| `scripts/rollback-release.sh` | – | switch back to the previous or a named release |
+| `scripts/run-migrations.sh` | – | migration status/apply with the migration account (backup confirmation required) |
+| `scripts/fa-api-run` | `/opt/fa-api/bin/fa-api-run` | run one command as `fa-api` with the service's environment |
+| `scripts/healthcheck.sh` | `/opt/fa-api/bin/healthcheck.sh` | waits for `{"status":"ok","db":"ok"}` |
+
+## Order of use
+
+1. AWS resources and TiDB access exist (guide sections 2–4).
+2. `sudo deploy/aws/scripts/setup-server.sh <api-domain> <ops-email>`
+3. Edit `/etc/fa-api/config.env`; `sudo deploy/aws/scripts/render-secrets.sh fa-api/prod/runtime`
+4. Download a `backend-release` artifact (tarball + `.sha256`).
+5. `sudo deploy/aws/scripts/deploy-release.sh <sha> fa-api-<sha>.tar.gz` → exit 3 on the first
+   run (migration check); `sudo deploy/aws/scripts/run-migrations.sh status /opt/fa-api/releases/<sha>`;
+   then re-run step 5 with `--migrations-applied`.
+6. Verify (guide section 10); install the CloudWatch agent; create the alarms.
+
+Exit codes of `deploy-release.sh`: `0` deployed; `1` failed (nothing switched, or switched back
+automatically); `2` usage or precondition; `3` installed but not switched, because migrations
+must be confirmed first.
+
+## Validation
+
+* `tests/unit/deployConfig.test.js` (backend Jest) checks these files against the application:
+  the env templates satisfy the production schema, nginx and `TRUST_PROXY` agree, the unit's
+  stop timeout exceeds the app's shutdown timeout, the scripts are strict-mode bash, and the
+  fixes from the rehearsal stay in place.
+* `.github/workflows/deploy-config-ci.yml`: shellcheck, `nginx -t` in Ubuntu 24.04,
+  `systemd-analyze verify`.
+* Rehearsed end to end (2026-12-12) in a local Ubuntu 24.04 systemd container against a TLS-only
+  TiDB v8.5.3: first deploy with migration gate, migrations (refusals and apply), routine deploy,
+  broken release rolled back automatically, manual rollbacks, checksum refusal, wrong-CA refusal,
+  graceful stop. Not yet run on a real EC2 instance.

@@ -145,7 +145,7 @@ The file contains customers' names, phone numbers, emails and messages.
 
 | Message | What to do |
 |---|---|
-| `Sign-in failed: wrong email or password...` | Check both and try again. After 5 failed sign-ins the account is locked for 15 minutes and this same message is shown, even for the right password: wait 15 minutes, then try again. |
+| `Sign-in failed: wrong email or password...` | Check both and try again. After 5 failed sign-ins from your network the account is locked **for your network** for 15 minutes (after 20 failed sign-ins from anywhere, for everyone), and this same message is shown, even for the right password: wait 15 minutes, then try again. |
 | `Your account is not allowed to export enquiries.` | Ask your administrator for export access. |
 | `Your account has no access to '...'` | You asked for a business you cannot see. The message lists your businesses. |
 | `Only a Super Admin can export Unassigned enquiries.` | Ask a Super Admin. |
@@ -180,7 +180,7 @@ CSV file or your password.**
 - `-ApiUrl` can be set once per user instead: `setx FA_API_URL https://api.example.com`.
 - Accounts: roles `super_admin` (everything, including Unassigned), `admin` (the businesses
   granted to it; can export) and `viewer` (cannot export). Create the first Super Admin with
-  `npm run admin:create` on the server (`docs/DEPLOYMENT_AWS.md`, section 7.5) and other
+  `npm run admin:create` on the server (`docs/DEPLOYMENT_AWS.md`, section 8 step 10) and other
   accounts with `POST /api/v1/admin/users`. New accounts get a temporary password that the
   program asks them to change.
 - Date options: a date only (`YYYY-MM-DD`) is a whole day in India Standard Time

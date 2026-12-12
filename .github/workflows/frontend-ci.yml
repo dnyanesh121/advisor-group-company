@@ -1,0 +1,45 @@
+name: frontend-ci
+
+# Lint, unit tests (including the Netlify security-header and CSP build-step tests),
+# production build and dependency audit for the React/Vite site deployed on Netlify.
+# Nothing is deployed from here: Netlify builds the site itself.
+
+on:
+  push:
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-ci.yml'
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Dependency audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high
+      - run: npm run lint
+      - run: npm test
+      # The public production API URL (not a secret). The build must keep dist/_headers
+      # identical to public/_headers while the API is still on Render.
+      - name: Production build
+        env:
+          VITE_API_URL: https://advisor-group-mysql-api.onrender.com
+        run: npm run build
+      - name: dist/_headers matches public/_headers for the current API
+        run: cmp dist/_headers public/_headers

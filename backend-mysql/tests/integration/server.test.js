@@ -2,7 +2,7 @@
 
 const request = require('supertest');
 const { loadEnv } = require('../../src/config/env');
-const { start } = require('../../src/server');
+const { start, KEEP_ALIVE_TIMEOUT_MS, HEADERS_TIMEOUT_MS } = require('../../src/server');
 const { createLogger } = require('../../src/lib/logger');
 
 describe('server start/stop against real MySQL', () => {
@@ -70,7 +70,12 @@ describe('server start/stop against real MySQL', () => {
       expect(address).toBe('127.0.0.1');
       const res = await fetch(`http://127.0.0.1:${port}/health`);
       expect(res.status).toBe(200);
-      expect(lines.find((l) => l.msg === 'server started')).toMatchObject({ host: '127.0.0.1', port });
+      expect(lines.find((l) => l.msg === 'server started')).toMatchObject({ host: '127.0.0.1', port, trustProxy: env.TRUST_PROXY });
+      // Idle keep-alive sockets outlive an AWS ALB's default 60 s idle timeout (no sporadic 502s).
+      expect(server.keepAliveTimeout).toBe(KEEP_ALIVE_TIMEOUT_MS);
+      expect(KEEP_ALIVE_TIMEOUT_MS).toBeGreaterThan(60_000);
+      expect(server.headersTimeout).toBe(HEADERS_TIMEOUT_MS);
+      expect(HEADERS_TIMEOUT_MS).toBeGreaterThan(KEEP_ALIVE_TIMEOUT_MS);
     } finally {
       await stop();
     }

@@ -26,7 +26,16 @@ const SECURITY = Object.freeze({
     adminApi: Object.freeze({ windowMs: 15 * 60 * 1000, max: 300 }), // AS8, per session
     csvExport: Object.freeze({ windowMs: 60 * 60 * 1000, max: 10 }), // AS8, per user
   }),
-  lockout: Object.freeze({ failedAttempts: 5, durationMs: 15 * 60 * 1000 }), // AS8
+  // Lockout (AS8, revised for the lockout-abuse finding A4). Two independent locks, same 15 min:
+  // - per source: 5 failed logins for one account from one IP address lock that account for
+  //   that address only, so a stranger can no longer lock an admin out from anywhere;
+  // - per account: 20 consecutive failures across all addresses lock the account everywhere
+  //   (distributed guessing). The 20 is an engineering default awaiting approval (page 16, A4).
+  lockout: Object.freeze({
+    failedAttempts: 5, // per account + source IP
+    accountFailedAttempts: 20, // per account, all sources
+    durationMs: 15 * 60 * 1000,
+  }),
   password: Object.freeze({ minLength: 12, maxLength: 128 }), // AS9
   bodyLimits: Object.freeze({ public: '16kb', admin: '50kb' }),
 });

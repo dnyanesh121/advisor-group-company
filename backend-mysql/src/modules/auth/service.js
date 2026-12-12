@@ -10,6 +10,25 @@ const sessions = require('./sessions');
 const LOCK_S = SECURITY.lockout.durationMs / 1000;
 const INVALID = () => new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
 
+/**
+ * Per-source lock (A4): failed attempts for this email from this IP address within the lockout
+ * window, counted only after the last successful login from the same address. NULL addresses
+ * (none known) form one source of their own (null-safe <=>).
+ */
+async function sourceLocked(db, { email, ip }) {
+  const [[{ n }]] = await db.query(
+    `SELECT COUNT(*) AS n FROM login_attempts
+     WHERE email = ? AND ip_address <=> INET6_ATON(?) AND succeeded = FALSE
+       AND attempted_at > NOW(3) - INTERVAL ? SECOND
+       AND attempted_at > COALESCE(
+         (SELECT MAX(s.attempted_at) FROM login_attempts s
+          WHERE s.email = ? AND s.ip_address <=> INET6_ATON(?) AND s.succeeded = TRUE),
+         '1000-01-01')`,
+    [email, ip, LOCK_S, email, ip],
+  );
+  return Number(n) >= SECURITY.lockout.failedAttempts;
+}
+
 async function recordAttempt(db, { email, ip, succeeded }) {
   await db.query('INSERT INTO login_attempts (email, ip_address, succeeded) VALUES (?, INET6_ATON(?), ?)', [
     email,
@@ -25,6 +44,8 @@ async function recordAttempt(db, { email, ip, succeeded }) {
  */
 async function login(pool, { email, password: plain, ip, userAgent, requestId }) {
   const ctx = { ip, requestId };
+  // Checked first and for every email, known or not, so the response cannot reveal accounts.
+  const blockedSource = await sourceLocked(pool, { email, ip });
   const [rows] = await pool.query(
     `SELECT id, public_id, email, password_hash, is_active, locked_until > NOW(3) AS locked
      FROM admin_users WHERE email = ?`,
@@ -46,6 +67,15 @@ async function login(pool, { email, password: plain, ip, userAgent, requestId })
     throw INVALID();
   }
 
+  if (blockedSource) {
+    // Same response and hash work as any failure. Does not count toward the account-wide lock,
+    // so one address can add at most failedAttempts failures per window to the account counter.
+    await password.verifyDummy(plain);
+    await recordAttempt(pool, { email, ip, succeeded: false });
+    await recordAudit(pool, { ...ctx, adminId: user.id, action: 'auth.login_failed', entityType: 'admin_user', entityId: user.public_id, changes: { reason: 'source_locked' } });
+    throw INVALID();
+  }
+
   if (flag(user.locked)) {
     // Same response and the same password-hash work as an unknown account, so a locked account
     // cannot be told apart from a non-existent one. The real reason is kept in the audit log.
@@ -60,7 +90,7 @@ async function login(pool, { email, password: plain, ip, userAgent, requestId })
     await withTransaction(pool, async (conn) => {
       const [[fresh]] = await conn.query('SELECT failed_login_count FROM admin_users WHERE id = ? FOR UPDATE', [user.id]);
       const count = fresh.failed_login_count + 1;
-      const lockNow = count >= SECURITY.lockout.failedAttempts;
+      const lockNow = count >= SECURITY.lockout.accountFailedAttempts;
       await conn.query(
         `UPDATE admin_users SET failed_login_count = ?, locked_until = ${lockNow ? 'NOW(3) + INTERVAL ? SECOND' : 'locked_until'} WHERE id = ?`,
         lockNow ? [0, LOCK_S, user.id] : [count, user.id],
@@ -68,7 +98,9 @@ async function login(pool, { email, password: plain, ip, userAgent, requestId })
       await recordAttempt(conn, { email, ip, succeeded: false });
       await recordAudit(conn, { ...ctx, adminId: user.id, action: 'auth.login_failed', entityType: 'admin_user', entityId: user.public_id, changes: { reason: 'wrong_password' } });
       if (lockNow) {
-        await recordAudit(conn, { ...ctx, adminId: user.id, action: 'auth.locked', entityType: 'admin_user', entityId: user.public_id, changes: { durationMinutes: LOCK_S / 60 } });
+        await recordAudit(conn, { ...ctx, adminId: user.id, action: 'auth.locked', entityType: 'admin_user', entityId: user.public_id, changes: { scope: 'account', durationMinutes: LOCK_S / 60 } });
+      } else if (await sourceLocked(conn, { email, ip })) {
+        await recordAudit(conn, { ...ctx, adminId: user.id, action: 'auth.locked', entityType: 'admin_user', entityId: user.public_id, changes: { scope: 'source', durationMinutes: LOCK_S / 60 } });
       }
     });
     throw INVALID();
