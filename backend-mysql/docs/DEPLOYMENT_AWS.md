@@ -525,6 +525,6 @@ production deployment.
 | **S1** | Confirm the MongoDB Atlas database user from the old exposed credential is deleted | before go-live |
 | **A1** | What happens to enquiries assigned to a deactivated admin (today: kept; the count is recorded in the audit log) | business |
 | **A2** | Real AMFI ARN for the mutual-fund disclaimer (`frontend/src/config/regulatory.js`) | before go-live (regulatory) |
-| **A4** | Approve the account-wide lockout threshold of 20 failures / 15 min | before go-live |
+| **A4** | Account-wide lockout threshold of 20 failures / 15 min: **approved by the owner on 2026-12-12** | closed |
 | **A5** | Data retention periods for enquiries, audit rows and login attempts | business |
 | **A6** | Remove `PROXY_DIAGNOSTICS` code after the AWS proxy chain is verified | after go-live |

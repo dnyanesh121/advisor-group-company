@@ -47,7 +47,7 @@ Failure reasons recorded in the audit log: `unknown_account`, `inactive`, `sourc
 | Per account **and source IP** (from `login_attempts`, failures since the last success from that IP) | 5 in 15 min | That account is refused **from that IP** for 15 min; the real admin elsewhere can still log in | 15 min, or a successful login from that IP |
 | Per account, all sources (`failed_login_count`) | 20 consecutive | Account locked everywhere for 15 min (`locked_until`) | 15 min, or a successful login |
 
-Unknown e-mail addresses are blocked per source in the same way, so the response does not reveal whether an account exists. The value 20 is an engineering default that needs business approval (A4). The per-source check relies on correct client IPs (`TRUST_PROXY`, page 9).
+Unknown e-mail addresses are blocked per source in the same way, so the response does not reveal whether an account exists. The value 20 (with a 15-minute lock) was approved by the owner on 2026-12-12 (A4). The per-source check relies on correct client IPs (`TRUST_PROXY`, page 9).
 
 ## 7.3 Passwords
 

@@ -81,7 +81,7 @@ The full list, with owners and decisions, is on page 16. In summary:
 | ID | Item |
 |---|---|
 | A3 | **Fixed**: exact API CSP without helmet's merged defaults |
-| A4 | **Fixed**: per-source lock (5) plus account-wide lock (20); the 20 needs business approval |
+| A4 | **Fixed**: per-source lock (5) plus account-wide lock (20 failures, 15 min; approved by the owner on 2026-12-12) |
 | A5 | No data-retention policy or job |
 | A6 | Remove the temporary `proxyDiagnostics` middleware after the AWS proxy chain is verified; `npm run check:config` warns if it is enabled |
 | I4 | An old MongoDB credential exists in Git history (legacy `backend/.env`, `MONGO_URI`); it must be confirmed revoked, and history scanning is report-only until then. Note: gitleaks' default rules do not flag this file, so a clean scan does not close I4 |

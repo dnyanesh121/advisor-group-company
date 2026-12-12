@@ -14,7 +14,7 @@ Legend: **Owner** = who must act or decide. Nothing on this page has been change
 | **A1** | Deactivating an admin user does **not** unassign the enquiries assigned to them | Open enquiries can remain assigned to someone who can no longer act on them | **Partly addressed:** the `user.deactivated` audit row now records `openAssignedEnquiries` (non-deleted, non-terminal enquiries still assigned), and `GET /enquiries?assignedTo=<id>` lists them. Still to decide: auto-unassign on deactivation, or keep the manual reassignment | Business owner |
 | **A2** | AMFI ARN for the mutual-fund disclaimer | **Placeholder removed:** the site no longer shows `ARN-[XXXX]`; it shows the AMFI-registered statement without a number until `AMFI_ARN` in `frontend/src/config/regulatory.js` is set (only `ARN-<digits>` is accepted; a test blocks bracket placeholders). **Regulatory blocker:** the business must supply the real ARN and confirm the wording | Business owner |
 | **A3** | API CSP | **Fixed:** exact policy `default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'` plus `X-Frame-Options: DENY` | – | Development |
-| **A4** | Lockout denial of service | **Fixed:** 5 failures lock an account only for the source IP; 20 failures from all sources lock it everywhere for 15 min. Approve the value 20 | Development / owner |
+| **A4** | Lockout denial of service | **Fixed:** 5 failures lock an account only for the source IP; 20 failures from all sources lock it everywhere for 15 min. The value 20 was approved by the owner on 2026-12-12 | Closed |
 | **A5** | No data-retention or anonymisation policy or job (enquiries, notes, audit logs, login attempts, revoked sessions) | Data kept indefinitely | Business and legal decision on retention periods; then implement | Business owner |
 | **A6** | Temporary `proxyDiagnostics` middleware and `PROXY_DIAGNOSTICS` variable | Extra code path (off by default); `check:config` now warns if it is on | Remove once AWS (`TRUST_PROXY=1`) is live and the rate-limit check from two networks has passed | Development |
 | **A7** | SMS acknowledgement is disabled in code (`sendingEnabled: false`) | No SMS is sent; outbox rows are recorded `skipped/sms_disabled`; manual retry returns 409 `SMS_DISABLED` | Decide whether to enable (decisions E7/E10: key, test number, cost). Enabling needs a code change and release | Business owner |
@@ -74,7 +74,6 @@ Legend: **Owner** = who must act or decide. Nothing on this page has been change
 | AWS-15 | TiDB → RDS move: **closed, not planned** | – |
 | AWS-16 / AWS-17 | TiDB access path for EC2; Render retirement date | Go-live / cutover |
 | DB-1 | Least-privilege TiDB accounts in place; broad credential retired | Go-live |
-| A4 value | Approve 20 failures for the account-wide lock | Go-live |
-| A15 | Real FAQ content | Go-live |
+| A15 | Real FAQ content: **done** (all 30 answers written, general information only) | – |
 | A1, A2, A5, A9, A13, A14 | Business decisions above | Before or soon after go-live |
 | Merge | Merge `fix/app-level-blockers` (`3353a37`) into `main` | Before any deployment from `main` |
