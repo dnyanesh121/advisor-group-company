@@ -134,7 +134,7 @@ const handleSubmit = async (e) => {
               type="tel"
               inputMode="numeric"
               pattern="[0-9]{10}"
-              title="10 digit mobile number daalo"
+              title="10-digit mobile number"
               maxLength={10}
               value={form.mobile}
               onChange={handleChange}

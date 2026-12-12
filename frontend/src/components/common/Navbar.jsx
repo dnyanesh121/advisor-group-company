@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import '../../css/CommonCss/Navbar.css';
 import logo from '../../assets/BannerImg/logonew.png';
 import { BUSINESSES } from '../../js/Site';
-import { href, NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 
 const links = [
   { label: 'Home', href: '/' },
@@ -16,7 +16,7 @@ const links = [
 export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [ddOpen, setDdOpen] = useState(false);
-  const [active, setActive] = useState(null); // sirf hash links (#partners etc.) ke click ke liye
+  const [, setActive] = useState(null); // sirf hash links (#partners etc.) ke click ke liye
   const [scrolled, setScrolled] = useState(false);
   const ddRef = useRef(null);
   const { pathname } = useLocation();

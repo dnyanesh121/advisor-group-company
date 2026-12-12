@@ -10,9 +10,13 @@ import BlogMedia from './pages/BlogMedia.jsx';
 import Career from "./pages/Careeer.jsx"
 import ContactUs from './pages/ContactUs.jsx';
 import About from './pages/About.jsx';
+import NotFound from './pages/NotFound.jsx';
+import RouteMeta from './components/common/RouteMeta.jsx';
 
 export default function App() {
   return (
+    <>
+    <RouteMeta />
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/insurance" element={<Insurance />} />
@@ -25,6 +29,8 @@ export default function App() {
       <Route path='/blog-media' element={<BlogMedia />} />
       <Route path='career' element={<Career />} />
       <Route path='contact-us' element={<ContactUs />} />
+      <Route path='*' element={<NotFound />} />
     </Routes>
+    </>
   );
 }

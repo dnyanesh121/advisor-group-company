@@ -9,6 +9,7 @@ export default function EventNews() {
         <>
         <Navbar />
         <PageHero 
+            title="Events and News"
           image={EventImg}
           overlayClass="event-overlay"
         />

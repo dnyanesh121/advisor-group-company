@@ -200,7 +200,7 @@ export default function GetInTouch({
           <div className="gt__field">
             <label htmlFor={fid('mobile')}>Mobile Number</label>
             <input id={fid('mobile')} name="mobile" type="tel" inputMode="numeric"
-              pattern="[0-9]{10}" maxLength={10} title="10 digit mobile number daalo"
+              pattern="[0-9]{10}" maxLength={10} title="10-digit mobile number"
               placeholder="Enter your 10-digit mobile number"
               value={form.mobile} onChange={handleChange} autoComplete="tel-national" required {...invalid('mobile')} />
             {fieldError('mobile')}

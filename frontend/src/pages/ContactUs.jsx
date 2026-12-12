@@ -11,6 +11,7 @@ export default function ContactUs() {
         <div>
         <Navbar />
         <PageHero  
+            title="Contact Us"
             image={ContactImg}
             overlayClass="event-overlay"
         />

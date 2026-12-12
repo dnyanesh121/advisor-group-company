@@ -10,6 +10,7 @@ export default function Career() {
         <>
         <Navbar />
         <PageHero 
+            title="Careers"
             image={CareerImg}
             overlayClass="event-overlay"
         />

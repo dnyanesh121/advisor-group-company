@@ -487,6 +487,12 @@ cutover). It sends only GET and CORS-preflight requests.
   ([`30-fa-api-rsyslog.conf`](../../deploy/aws/logrotate/30-fa-api-rsyslog.conf)) writes only the
   `fa-api` lines, unchanged, to `/var/log/fa-api/app.log` (daily rotation, 14 kept). Verified
   with `rsyslogd -N1`, `logrotate -d` and a live `logger -t fa-api` test.
+* The nginx access log uses the `fa_api_noquery` format (`deploy/aws/nginx/fa-api.conf`): the
+  request path without its query string and without the referer, because admin searches and
+  export filters (`?q=…`) can contain a customer's mobile number or e-mail. The field layout
+  matches nginx's `combined` format, so the 5xx alarm's metric filter still works (verified on
+  nginx 1.24). nginx's **error** log can still contain a full request line when an upstream
+  error occurs; the agent config keeps it 90 days: shorten that if needed (decision AWS-10).
 * Sensitive fields are redacted by the app (authorization, cookies, CSRF token, request bodies,
   passwords, API keys, mobile, email, name, message); errors are logged as class, code and
   stack only.
