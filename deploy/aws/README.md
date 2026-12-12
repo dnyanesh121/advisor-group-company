@@ -28,6 +28,7 @@ as root, and print no secret values.
 | `scripts/run-migrations.sh` | – | migration status/apply with the migration account (backup confirmation required) |
 | `scripts/fa-api-run` | `/opt/fa-api/bin/fa-api-run` | run one command as `fa-api` with the service's environment |
 | `scripts/healthcheck.sh` | `/opt/fa-api/bin/healthcheck.sh` | waits for `{"status":"ok","db":"ok"}` |
+| `scripts/verify-production.sh` | `/opt/fa-api/bin/verify-production.sh` | read-only external checks (health, headers, CORS, admin 401, HTTP→HTTPS, default-deny, website CSP and bundle); see `backend-mysql/docs/GO_LIVE_PRODUCTION.md` |
 
 ## Order of use
 

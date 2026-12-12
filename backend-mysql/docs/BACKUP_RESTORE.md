@@ -88,7 +88,8 @@ and timestamps only.
 ## 6. Restore drill (before go-live, then every 3 months)
 
 1. Restore the latest backup to a **temporary** cluster.
-2. Run section 4 step 3 against it (from a staging instance if one exists, AWS-12).
+2. Run section 4 step 3 against it (from the EC2 instance or an operator machine, with a
+   temporary access-list entry; there is no staging instance, AWS-12).
 3. Run section 5 and compare with production's counts at the backup time.
 4. Record: start time, time until the copy was usable (this is the realistic RTO), who did it,
    and the result, in the operations log.

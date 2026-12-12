@@ -110,6 +110,17 @@ describe('deploy/aws configuration', () => {
       expect([f, fs.readFileSync(full, 'utf8').includes('set -euo pipefail')]).toEqual([f, true]);
     }
   });
+  test('verify-production script: read-only (GET and preflight only) and checks the exact API CSP', () => {
+    const src = read('scripts/verify-production.sh');
+    const methods = [...src.matchAll(/(?:-X|--request)\s+([A-Z]+)/g)].map((m) => m[1]);
+    expect(methods.length).toBeGreaterThan(0);
+    expect(methods.every((m) => m === 'OPTIONS')).toBe(true);
+    expect(src).not.toMatch(/\s(-d|--data[\w-]*|-F|--form[\w-]*|-T|--upload-file|-u|--user)\s/);
+    expect(src).not.toMatch(/auth\/login/);
+    expect(src).not.toMatch(/--location|\s-L\s/); // never follows a redirect into another request
+    expect(src).toContain("expected_csp=\"default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'\"");
+  });
+
   // Regressions found by an end-to-end run of the scripts in a systemd container.
   test('deploy/rollback scripts: no self-referencing "current" on a first deploy', () => {
     for (const f of ['deploy-release.sh', 'rollback-release.sh']) {

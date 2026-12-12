@@ -15,8 +15,8 @@ flowchart TD
     B --> C{Migration 20261207000001<br/>applied?}
     C -- no --> D[3. Backup confirmed → apply migration<br/>as migration account]
     C -- yes --> E
-    D --> E[4. Build EC2 + nginx + TLS<br/>staging rehearsal first]
-    E --> F[5. Deploy API on EC2<br/>verify on api domain]
+    D --> E[4. Build EC2 + nginx + TLS<br/>direct production, no staging]
+    E --> F[5. Deploy API on EC2<br/>zero-traffic validation on api domain]
     F --> G[6. TiDB access for EC2<br/>keep Render access]
     G --> H[7. Rebuild Netlify site with new VITE_API_URL]
     H --> I[8. Monitor; Render kept as warm fallback]
@@ -27,13 +27,13 @@ flowchart TD
 
 | # | Gate | Evidence |
 |---|---|---|
-| G1 | `fix/app-level-blockers` reviewed and merged to `main` with owner approval | PR merged; CI green on the merge commit |
+| G1 | `fix/app-level-blockers` reviewed and merged to `main` with owner approval | ✅ PR #8, merge commit `da37269` (2026-12-12) |
 | G2 | `backend-mysql-ci`, `frontend-ci`, `secret-scan` green on the release commit | Actions links |
 | G3 | Production DB checks run read-only (`TIDB-PRODUCTION.md` §4.1–4.4): version, nullability, CHECK and FK status, orphans | Recorded results |
 | G4 | Backup or restore point confirmed in TiDB Cloud | Screenshot or record |
 | G5 | Application account uses the table-level grants in `deploy/aws/sql/app-grants.sql` (page 6) | Owner sign-off; `SHOW GRANTS` output |
 | G6 | AWS decisions (page 14 §14.9, `DEPLOYMENT_AWS.md` §12) made | Decision log |
-| G7 | Staging rehearsal of the full runbook | Rehearsal notes |
+| G7 | Zero-traffic validation on the production EC2 instance (`verify-production.sh`), replacing a staging rehearsal (AWS-12 closed) | Script output; see `GO_LIVE_PRODUCTION.md` |
 | G8 | Rollback owner and communication contacts named | On-call list |
 
 ## 15.3 Database migration step (only if not yet applied)

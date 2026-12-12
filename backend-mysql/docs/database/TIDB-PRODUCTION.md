@@ -226,7 +226,9 @@ Read section 6 first: the migration has passed on a disposable TiDB v8.5.1 datab
 **Notes:**
 - The migration changes one thing per `ALTER TABLE` statement and skips steps that are already done. A run that stops part-way through (DDL cannot be rolled back as a transaction) can simply be run again.
 - `NOT NULL` is added only after the migration has counted the rows that hold NULL and found none.
-- This migration has been run on MySQL 8.0 only. Its statements are standard and one change each: `MODIFY COLUMN ... NOT NULL` and `ADD INDEX`. The first real TiDB run is the production run, so do steps 1 and 2 first.
+- This migration has passed on MySQL 8.0 and on disposable TiDB v8.5.1 (section 6) and v8.5.3 (2026-12-12, including rollback and re-apply). It has not run on the production cluster, so do steps 1 and 2 first.
+- On the AWS server use `deploy/aws/scripts/run-migrations.sh apply` (it asks for the backup confirmation and the database name) instead of step 3; see `GO_LIVE_PRODUCTION.md` section 7.
+- The code already live on Render requires `email` and `message`, so it keeps working after this migration.
 - Adding the indexes is an online operation on TiDB; the table stays readable and writable.
 
 ## 6. TiDB compatibility test (2026-12-09)
