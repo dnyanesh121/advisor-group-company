@@ -11,6 +11,7 @@ export default function About() {
         <>
         <Navbar />
         <PageHero 
+            title="About Us"
             image={AboutImg}
             overlayClass="event-overlay"
         />

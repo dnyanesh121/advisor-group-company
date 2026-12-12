@@ -19,7 +19,7 @@ export default function MutualFunds({ funds = FUNDS }) {
       </h2>
 
       <div className="mf__grid">
-        {funds.map(({ id, title, icon, link }) => (
+        {funds.map(({ id, title, icon }) => (
           <article key={id} className="mf-card">
             <div className="mf-card__body">
               <h3 className="mf-card__title">

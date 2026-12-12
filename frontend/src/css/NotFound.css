@@ -1,0 +1,15 @@
+/* 404 page (src/pages/NotFound.jsx). The button reuses .hero__btn from CommonCss/HeroCta.css. */
+.notfound {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 120px 20px 80px;
+  text-align: center;
+}
+
+.notfound h1 {
+  margin-bottom: 12px;
+}
+
+.notfound p {
+  margin-bottom: 28px;
+}

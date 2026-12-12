@@ -9,6 +9,7 @@ export default function BlogMedia() {
         <>
         <Navbar />
         <PageHero 
+            title="Blogs and Media"
           image={blogMediaImg}
           overlayClass="event-overlay"
         />

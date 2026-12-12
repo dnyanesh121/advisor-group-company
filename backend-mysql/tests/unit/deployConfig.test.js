@@ -68,6 +68,17 @@ describe('deploy/aws configuration', () => {
     expect(nginx).not.toMatch(/\$proxy_add_x_forwarded_for/);
   });
 
+  test('nginx: access log has no query strings or referer (search terms can hold customer PII)', () => {
+    const conf = read('nginx/fa-api.conf');
+    const format = conf.match(/log_format fa_api_noquery ([^;]+);/);
+    expect(format).not.toBeNull();
+    expect(format[1]).not.toMatch(/\$(request|request_uri|args|query_string|arg_\w+|http_referer)\b/);
+    expect(format[1]).toMatch(/"\$request_method \$uri \$server_protocol" \$status /);
+    const accessLogs = conf.match(/^\s*access_log .*$/gm);
+    expect(accessLogs).toHaveLength(2);
+    for (const line of accessLogs) expect(line).toMatch(/ fa_api_noquery;$/);
+  });
+
   test('nginx: proxies to the loopback port the API listens on', () => {
     expect(nginx).toMatch(new RegExp(`proxy_pass\\s+http://127\\.0\\.0\\.1:${config.PORT};`));
   });

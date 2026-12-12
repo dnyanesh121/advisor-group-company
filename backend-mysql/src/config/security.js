@@ -30,7 +30,7 @@ const SECURITY = Object.freeze({
   // - per source: 5 failed logins for one account from one IP address lock that account for
   //   that address only, so a stranger can no longer lock an admin out from anywhere;
   // - per account: 20 consecutive failures across all addresses lock the account everywhere
-  //   (distributed guessing). The 20 is an engineering default awaiting approval (page 16, A4).
+  //   (distributed guessing). The 20 was approved by the owner on 2026-12-12 (page 16, A4).
   lockout: Object.freeze({
     failedAttempts: 5, // per account + source IP
     accountFailedAttempts: 20, // per account, all sources
