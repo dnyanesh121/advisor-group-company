@@ -50,7 +50,8 @@ forward with a new release, or restore the database (section 4).
 ### 1.3 Release no longer installed
 
 Download the release artifact again (GitHub Actions → backend-release run for that SHA; artifacts
-are kept 30 days, otherwise run the workflow again for the same SHA), then
+are kept 30 days, otherwise run the workflow again for the same SHA) and move it to the instance
+as in [`RELEASE_TRANSFER.md`](RELEASE_TRANSFER.md), then
 `sudo deploy/aws/scripts/deploy-release.sh <sha> fa-api-<sha>.tar.gz`.
 
 ## 2. Configuration or secret rollback

@@ -1,0 +1,11 @@
+{
+  "Rules": [
+    {
+      "ID": "expire-forgotten-releases",
+      "Filter": { "Prefix": "releases/" },
+      "Status": "Enabled",
+      "Expiration": { "Days": 7 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    }
+  ]
+}

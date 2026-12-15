@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: shellcheck (warnings fail the build)
-        run: shellcheck -S warning deploy/aws/scripts/*.sh deploy/aws/scripts/fa-api-run
+        run: shellcheck -S warning deploy/aws/scripts/*.sh deploy/aws/scripts/fa-api-run deploy/aws/tests/*.sh
       - name: nginx -t on Ubuntu 24.04 (the target OS) with a throw-away self-signed certificate
         run: |
           docker run --rm -v "$PWD/deploy/aws:/d:ro" ubuntu:24.04 bash -euo pipefail -c '
@@ -45,3 +45,13 @@ jobs:
               -e 's#/opt/fa-api/current#/tmp#' -e "s#/usr/bin/node#$(command -v node)#" \
               deploy/aws/systemd/fa-api.service > "$RUNNER_TEMP/fa-api.service"
           systemd-analyze verify "$RUNNER_TEMP/fa-api.service"
+
+  cloudwatch-agent:
+    # The CloudWatch agent (runs as cwagent) must be able to read the logs it ships. Real AWS
+    # package (signature checked), Ubuntu 24.04 with systemd in Docker, no AWS account.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: setup-cloudwatch-agent.sh on Ubuntu 24.04 (log access, rotation, negative checks)
+        run: deploy/aws/tests/cloudwatch-agent-access.sh

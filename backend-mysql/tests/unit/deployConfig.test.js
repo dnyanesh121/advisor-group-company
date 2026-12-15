@@ -176,4 +176,72 @@ describe('deploy/aws configuration', () => {
     expect(grants.audit_logs).toEqual(['SELECT', 'INSERT']);
     expect(sql).not.toMatch(/ON advisor_group_company\.\*/);
   });
+
+  test('cloudwatch: the agent user reads every shipped log through group adm (config, log files and script agree)', () => {
+    const cw = JSON.parse(read('cloudwatch/amazon-cloudwatch-agent.json'));
+    const user = cw.agent.run_as_user;
+    expect(user).toBe('cwagent');
+    const files = cw.logs.logs_collected.files.collect_list.map((f) => f.file_path).sort();
+    expect(files).toEqual(['/var/log/fa-api/app.log', '/var/log/nginx/fa-api.access.log', '/var/log/nginx/fa-api.error.log']);
+    // Every shipped file is readable by group adm, and by nobody else outside its owner.
+    expect(read('scripts/setup-server.sh')).toMatch(/install -d -o syslog -g adm -m 0750 \/var\/log\/fa-api\n/);
+    expect(read('logrotate/30-fa-api-rsyslog.conf')).toMatch(/fileOwner="syslog" fileGroup="adm" fileCreateMode="0640"/);
+    expect(read('logrotate/fa-api')).toMatch(/^\s*create 0640 syslog adm$/m);
+    expect(nginx).toMatch(/access_log \/var\/log\/nginx\/fa-api\.access\.log /);
+    expect(nginx).toMatch(/error_log\s+\/var\/log\/nginx\/fa-api\.error\.log /);
+
+    const script = read('scripts/setup-cloudwatch-agent.sh');
+    // User and file list come from the agent config, so the two cannot drift apart.
+    expect(script).toContain(`jq -r '.agent.run_as_user // empty'`);
+    expect(script).toContain(`jq -r '.logs.logs_collected.files.collect_list[].file_path'`);
+    // adm before the restart: a running process keeps the groups it started with.
+    const configure = script.slice(script.indexOf('configure_agent() {'), script.indexOf('check() {'));
+    expect(configure.indexOf('usermod -aG adm "$agent_user"')).toBeGreaterThan(-1);
+    expect(configure.indexOf('systemctl restart "$SERVICE"')).toBeGreaterThan(configure.indexOf('usermod -aG adm'));
+    // The package is installed only after its signature matched the pinned AWS key.
+    expect(script).toContain('KEY_FPR=937616F3450B7D806CBD9725D58167303B789C72'); // gitleaks:allow (public key fingerprint)
+    expect(script.indexOf('dpkg -i')).toBeGreaterThan(script.indexOf('VALIDSIG'));
+    // The check covers membership, the running process and every file.
+    expect(script).toMatch(/\/proc\/\$pid\/status/);
+    expect(script).toMatch(/runuser -u "\$agent_user" -- head -c 1 "\$f"/);
+  });
+
+  test('release transfer: runbook, backend-release workflow and deploy-release.sh use the same files', () => {
+    const repo = path.resolve(DEPLOY, '../..');
+    const workflow = fs.readFileSync(path.join(repo, '.github/workflows/backend-release.yml'), 'utf8');
+    const doc = fs.readFileSync(path.join(repo, 'backend-mysql/docs/RELEASE_TRANSFER.md'), 'utf8');
+    expect(workflow).toContain('name: fa-api-${{ steps.commit.outputs.sha }}');
+    expect(workflow).toContain('sha256sum "fa-api-${SHA}.tar.gz" > "fa-api-${SHA}.tar.gz.sha256"');
+    expect(workflow).toContain('cat "fa-api-${SHA}.tar.gz.sha256"'); // the line the runbook compares against
+    expect(workflow).toMatch(/retention-days: 30\n/);
+    expect(read('scripts/deploy-release.sh')).toContain('sha256sum --check --status "$(basename "$tarball").sha256"');
+
+    expect(doc).toContain('gh run download "$RUN_ID" --repo "$REPO" -n "fa-api-$SHA" -D "release-$SHA"');
+    expect(doc).toContain('unzip -o "fa-api-$SHA.zip" -d "release-$SHA"');
+    expect(doc).toMatch(/aws s3 presign "s3:\/\/\$BUCKET\/releases\/\$SHA\/fa-api-\$SHA\.tar\.gz" +--expires-in 900/);
+    expect(doc).toContain('curl -fsS --proto \'=https\' -o "fa-api-$SHA.tar.gz" "$url"');
+    expect((doc.match(/sha256sum -c /g) || []).length).toBeGreaterThanOrEqual(4);
+    expect(doc).toContain('sudo ~/fa/deploy/aws/scripts/deploy-release.sh "$SHA" ~/release-$SHA/fa-api-$SHA.tar.gz');
+    expect(doc).toContain('aws s3 rm "s3://$BUCKET/releases/$SHA/" --recursive');
+    expect(doc).toMatch(/retention-days: 30/);
+  });
+
+  test('release transfer: S3 bucket is TLS-only and short-lived; the operator policy is limited to releases/', () => {
+    const bucket = JSON.parse(read('s3/releases-bucket-policy.json'));
+    expect(bucket.Statement).toEqual([
+      expect.objectContaining({ Effect: 'Deny', Principal: '*', Action: 's3:*', Condition: { Bool: { 'aws:SecureTransport': 'false' } } }),
+    ]);
+    const lifecycle = JSON.parse(read('s3/releases-lifecycle.json'));
+    expect(lifecycle.Rules).toEqual([
+      expect.objectContaining({ Status: 'Enabled', Filter: { Prefix: 'releases/' }, Expiration: { Days: 7 } }),
+    ]);
+    const operator = JSON.parse(read('s3/release-operator-policy.json'));
+    for (const st of operator.Statement) {
+      expect(st.Effect).toBe('Allow');
+      expect([].concat(st.Action).every((a) => ['s3:PutObject', 's3:GetObject', 's3:DeleteObject', 's3:ListBucket'].includes(a))).toBe(true);
+      expect(st.Resource).toMatch(/^arn:aws:s3:::<bucket>(\/releases\/\*)?$/);
+    }
+    const list = operator.Statement.find((st) => st.Action === 's3:ListBucket');
+    expect(list.Condition).toEqual({ StringLike: { 's3:prefix': ['releases/*'] } });
+  });
 });

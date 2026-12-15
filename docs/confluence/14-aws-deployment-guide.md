@@ -89,7 +89,7 @@ flowchart TD
     G -->|unhealthy| R[automatic switch back to previous release]
 ```
 
-First-time order: AWS resources → TiDB access + accounts → `setup-server.sh <api-domain> <email>` (Node 22 from NodeSource, nginx, certbot with renewal test, users, unit, logs) → edit `config.env` → `render-secrets.sh` → release → migrations check → deploy → first super_admin if none → verification → CloudWatch agent → approved Netlify cutover (page 15).
+First-time order: AWS resources → TiDB access + accounts → `setup-server.sh <api-domain> <email>` (Node 22 from NodeSource, nginx, certbot with renewal test, users, unit, logs) → edit `config.env` → `render-secrets.sh` → release (moved through a private S3 bucket with a 15-minute presigned URL, checksum checked on both sides: `RELEASE_TRANSFER.md`) → migrations check → deploy → first super_admin if none → verification → CloudWatch agent (`setup-cloudwatch-agent.sh`: adds `cwagent` to `adm` so it can read the logs, restarts it, checks access) → approved Netlify cutover (page 15).
 
 ## 14.7 Verification after deployment (summary)
 

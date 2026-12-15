@@ -110,7 +110,7 @@ None of these exist. Create them in the AWS account chosen by the business (**AW
 | 4 | EBS root volume | gp3, 20 GiB, **encrypted** | Proposed |
 | 5 | Elastic IP | Fixed address for DNS and for the TiDB Cloud IP access list | Proposed |
 | 6 | Security group `sg-fa-api` | Section 3 | Proposed |
-| 7 | IAM role + instance profile `fa-api-ec2` | `AmazonSSMManagedInstanceCore`; `CloudWatchAgentServerPolicy`; inline `secretsmanager:GetSecretValue` on the runtime secret ARN only (+ `kms:Decrypt` if a customer-managed key is used) | Proposed; **AWS-11** for the migration secret |
+| 7 | IAM role + instance profile `fa-api-ec2` | `AmazonSSMManagedInstanceCore`; `CloudWatchAgentServerPolicy`; inline `secretsmanager:GetSecretValue` on the runtime secret ARN only (+ `kms:Decrypt` if a customer-managed key is used); **no** S3 permission (releases arrive through presigned URLs, row 17) | Proposed; **AWS-11** for the migration secret |
 | 8 | Secrets Manager | `fa-api/prod/runtime` (`DB_USER`, `DB_PASSWORD`, optional `FAST2SMS_API_KEY`); `fa-api/prod/migration` (`DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD`) | Proposed; **AWS-11** |
 | 9 | CloudWatch log groups | `/fa-api/prod/app` (90 d), `/fa-api/prod/nginx-access` (30 d), `/fa-api/prod/nginx-error` (90 d) | **AWS-10** |
 | 10 | SNS topic | `fa-api-prod-alerts`, e-mail subscribers | **AWS-10** |
@@ -120,11 +120,12 @@ None of these exist. Create them in the AWS account chosen by the business (**AW
 | 14 | EC2 auto-recovery | CloudWatch alarm on `StatusCheckFailed_System` with the recover action | Proposed |
 | 15 | EBS snapshots (optional) | Data Lifecycle Manager daily snapshot of the root volume, 7 days. The instance holds no customer data (only config and releases), so this only speeds up rebuilding | Proposed |
 | 16 | AWS Budgets alert | Monthly cost alert | Proposed |
+| 17 | S3 bucket `fa-api-prod-releases-<account-id>` | Private release transfer: Block Public Access on, ACLs disabled, SSE-S3, TLS-only policy, objects expire after 7 days; the operator uploads, the instance downloads with a 15-minute presigned URL ([`RELEASE_TRANSFER.md`](RELEASE_TRANSFER.md)) | Proposed |
 | – | TiDB Cloud (existing) | IP access list entry for the Elastic IP, or PrivateLink; application and migration accounts | **AWS-16**, section 4 |
 | – | GitHub (existing) | Environment `production` with required reviewers (only needed for the later automated deploy, section 9.4); branch protection on `main` | **AWS-6** |
 
 **Not needed:** RDS, load balancer, NAT gateway, ACM certificate (Let's Encrypt on the
-instance is used instead), S3 (releases are downloaded from GitHub Actions artifacts).
+instance is used instead). S3 is used only for the private release-transfer bucket (row 17).
 
 ---
 
@@ -374,9 +375,10 @@ rollback of a broken release, manual rollback, checksum refusal, graceful stop.
    `sudo ~/fa/deploy/aws/scripts/render-secrets.sh fa-api/prod/runtime`.
 6. **Get a release:** run the **backend-release** workflow (GitHub → Actions →
    backend-release → Run workflow, input: the full 40-character commit SHA). It refuses unless
-   `backend-mysql-ci` and `secret-scan` passed for that commit. Download the artifact
-   `fa-api-<sha>` (tarball + `.sha256`) to the instance, for example with
-   `gh run download <run-id> -n fa-api-<sha>` or through the browser and Session Manager.
+   `backend-mysql-ci` and `secret-scan` passed for that commit. Move the artifact
+   `fa-api-<sha>` (tarball + `.sha256`) to the instance through the private S3 bucket with a
+   15-minute presigned URL, verifying the checksum on both sides:
+   [`RELEASE_TRANSFER.md`](RELEASE_TRANSFER.md) steps 1–6.
 7. **Deploy:** `sudo ~/fa/deploy/aws/scripts/deploy-release.sh <sha> fa-api-<sha>.tar.gz`
    * The first run installs the release and stops with **exit 3** because the release has
      migrations the (non-existent) running release does not have. That is expected.
@@ -393,7 +395,8 @@ rollback of a broken release, manual rollback, checksum refusal, graceful stop.
    real configuration, switches, restarts and checks `/health`.
 10. **First super_admin** (only if the database has none; the command refuses otherwise):
     `sudo /opt/fa-api/bin/fa-api-run node scripts/create-admin.js` (hidden password prompt).
-11. **Verify** (section 10), then CloudWatch agent (section 11).
+11. **Verify** (section 10), then CloudWatch agent with
+    `sudo ~/fa/deploy/aws/scripts/setup-cloudwatch-agent.sh` (section 11).
 12. **Frontend cutover** (separate, approved step): set Netlify's `VITE_API_URL` to
     `https://<api-domain>` (no trailing slash) and redeploy. The build regenerates the
     `connect-src` of `_headers` from it (`frontend/config/apiCsp.js`). Check the built bundle
@@ -408,7 +411,8 @@ rollback of a broken release, manual rollback, checksum refusal, graceful stop.
 ### 9.1 Release
 
 1. Merge to the release branch; wait for `backend-mysql-ci` and `secret-scan` to pass.
-2. Run **backend-release** with the commit SHA; download the artifact to the instance.
+2. Run **backend-release** with the commit SHA; move the artifact to the instance
+   ([`RELEASE_TRANSFER.md`](RELEASE_TRANSFER.md)); clean up afterwards (its step 7).
 3. `sudo deploy/aws/scripts/deploy-release.sh <sha> fa-api-<sha>.tar.gz`
    * Exit 0: deployed and healthy.
    * Exit 3: the release adds migrations. Read them, confirm they are **backwards
@@ -496,9 +500,24 @@ cutover). It sends only GET and CORS-preflight requests.
 * Sensitive fields are redacted by the app (authorization, cookies, CSRF token, request bodies,
   passwords, API keys, mobile, email, name, message); errors are logged as class, code and
   stack only.
-* **CloudWatch agent** (install the signed `.deb` from AWS, then
-  `amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c file:deploy/aws/cloudwatch/amazon-cloudwatch-agent.json`):
-  ships `app.log` and the nginx logs, plus memory and disk metrics (namespace `FaApi`).
+* **CloudWatch agent:** `sudo ~/fa/deploy/aws/scripts/setup-cloudwatch-agent.sh`, after the API
+  has started (its first log line creates `app.log`). It installs the AWS package only if its
+  signature matches AWS's published key (fingerprint `9376 16F3 450B 7D80 6CBD 9725 D581 6730
+  3B78 9C72`), adds the agent user `cwagent` to group `adm`, loads
+  [`amazon-cloudwatch-agent.json`](../../deploy/aws/cloudwatch/amazon-cloudwatch-agent.json),
+  restarts the agent and checks access. Expected last line: `RESULT: the CloudWatch agent can
+  read every log file it ships`. The agent ships `app.log` and the nginx logs, plus memory and
+  disk metrics (namespace `FaApi`).
+  * **Why `adm`:** the agent runs as `cwagent`, which the AWS package creates in its own group
+    only. `/var/log/fa-api` (`syslog:adm 0750`) and the nginx logs (`www-data:adm 0640` from
+    their first rotation on) are readable by group `adm` only. Without it the agent ships
+    nothing and every log-based alarm stays silent (reproduced on Ubuntu 24.04 with agent
+    1.300075.0). `adm` is Ubuntu's read-only log group; the agent sends only the files listed
+    in its configuration. A running process keeps its old groups, so the agent must be
+    restarted after the change (the script does).
+  * **Check at any time** (changes nothing): `sudo ~/fa/deploy/aws/scripts/setup-cloudwatch-agent.sh --check`.
+    Reproducible test: `deploy/aws/tests/cloudwatch-agent-access.sh` (Docker, Ubuntu 24.04 with
+    systemd, the real agent package, no AWS account), also run by `deploy-config-ci`.
 * **Alarms:** [`deploy/aws/cloudwatch/alarms.md`](../../deploy/aws/cloudwatch/alarms.md)
   (fatal errors, unhandled errors, database unavailable, sweeper failures, rate-limit spikes,
   nginx 5xx, status checks, CPU/memory/disk, external `/health` check). Send a test
