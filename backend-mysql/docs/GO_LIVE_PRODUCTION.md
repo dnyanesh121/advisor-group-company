@@ -110,6 +110,8 @@ As specified in `DEPLOYMENT_AWS.md` sections 2 and 3:
 * Security group: inbound 80 and 443 from anywhere; **no 22** (Session Manager); nothing else.
 * Secrets Manager: `fa-api/prod/runtime` (and `fa-api/prod/migration`), values added in phase D.
 * SNS topic for alarms with a **confirmed** e-mail subscription.
+* S3 bucket for the release transfer and the operator's permission to use it
+  ([`RELEASE_TRANSFER.md`](RELEASE_TRANSFER.md) section 2). The instance role gets no S3 access.
 
 Check: the instance shows as *Online* in Systems Manager → Fleet Manager; a Session Manager shell
 opens.
@@ -161,11 +163,15 @@ No visitor uses this name yet, so creating it changes nothing for the live websi
    ```
 
    Expected: `wrote /etc/fa-api/secrets.env (2 variables)`; no value is printed.
-3. **Release:** copy `fa-api-<sha>.tar.gz` and `.sha256` to the instance, then
+3. **Release:** move `fa-api-<sha>.tar.gz` and `.sha256` to `~/release-<sha>` on the instance
+   through the private S3 bucket with 15-minute presigned URLs
+   ([`RELEASE_TRANSFER.md`](RELEASE_TRANSFER.md) steps 1–5), then (its step 6)
 
    ```bash
+   cd ~/release-<sha>
    sha256sum -c fa-api-<sha>.tar.gz.sha256          # must print: OK
-   sudo ~/fa/deploy/aws/scripts/deploy-release.sh <sha> fa-api-<sha>.tar.gz
+   echo "<sha256 recorded in phase A>  fa-api-<sha>.tar.gz" | sha256sum -c -   # OK
+   sudo ~/fa/deploy/aws/scripts/deploy-release.sh <sha> ~/release-<sha>/fa-api-<sha>.tar.gz
    ```
 
    Expected on a new server: **exit 3** ("release adds migrations") because no release is
@@ -188,7 +194,7 @@ No visitor uses this name yet, so creating it changes nothing for the live websi
 ## 8. Phase F: start on EC2 with zero visitor traffic (GATE G6)
 
 1. ```bash
-   sudo ~/fa/deploy/aws/scripts/deploy-release.sh <sha> fa-api-<sha>.tar.gz --migrations-applied
+   sudo ~/fa/deploy/aws/scripts/deploy-release.sh <sha> ~/release-<sha>/fa-api-<sha>.tar.gz --migrations-applied
    ```
 
    Expected: `checksum OK`, `release <sha> already installed; reusing it`, `check:config --db`
@@ -215,9 +221,13 @@ No visitor uses this name yet, so creating it changes nothing for the live websi
 5. **Admin login** once over `https://<api-domain>` with an existing account: `Set-Cookie:
    __Host-fa_admin_sid=…; Secure; HttpOnly; SameSite=Strict`. Use the correct password; do not
    test the lockout in production.
-6. **Monitoring:** install the CloudWatch agent and alarms (`DEPLOYMENT_AWS.md` section 11,
-   [`deploy/aws/cloudwatch/alarms.md`](../../deploy/aws/cloudwatch/alarms.md)); send a test SNS
-   notification and confirm it arrives; enable TiDB Cloud alert e-mails.
+6. **Monitoring:** `sudo ~/fa/deploy/aws/scripts/setup-cloudwatch-agent.sh` (`DEPLOYMENT_AWS.md`
+   section 11). Expected: every line `PASS` and `RESULT: the CloudWatch agent can read every log
+   file it ships`; any `FAIL` is a no-go. Then the alarms
+   ([`deploy/aws/cloudwatch/alarms.md`](../../deploy/aws/cloudwatch/alarms.md)); check that the
+   three log groups receive new events; send a test SNS notification and confirm it arrives;
+   enable TiDB Cloud alert e-mails. Remove the release files from the instance and the bucket
+   ([`RELEASE_TRANSFER.md`](RELEASE_TRANSFER.md) step 7).
 7. **Soak:** leave the instance running with alarms active (proposal: at least 24 hours) before
    the cutover. Go/no-go: all of steps 1–6 passed, no alarm fired, blocking inputs of section 2
    closed.
@@ -285,6 +295,7 @@ diagnosis. Then set `VITE_API_URL` back to the Render URL so the next build matc
 | TiDB backup name/time before G5 or G8 | |
 | `run-migrations.sh status` output (before and after) | |
 | `verify-production.sh` result phase F / phase G (UTC times) | |
+| `setup-cloudwatch-agent.sh --check` result (UTC time) | |
 | Netlify deploy ID before and after the cutover | |
 | Test enquiry ID (marked as test) | |
 | Approver and UTC time of each gate G1–G9 | |

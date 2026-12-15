@@ -28,6 +28,9 @@ as root, and print no secret values.
 | `scripts/run-migrations.sh` | – | migration status/apply with the migration account (backup confirmation required) |
 | `scripts/fa-api-run` | `/opt/fa-api/bin/fa-api-run` | run one command as `fa-api` with the service's environment |
 | `scripts/healthcheck.sh` | `/opt/fa-api/bin/healthcheck.sh` | waits for `{"status":"ok","db":"ok"}` |
+| `scripts/setup-cloudwatch-agent.sh` | – | installs the signature-checked CloudWatch agent, adds `cwagent` to `adm`, loads the config, restarts, checks log access (`--check` only checks) |
+| `s3/*.json` | – | release-transfer bucket policy, lifecycle and operator policy (`backend-mysql/docs/RELEASE_TRANSFER.md`) |
+| `tests/cloudwatch-agent-access.sh` | never installed | Docker test of `setup-cloudwatch-agent.sh` on Ubuntu 24.04 with systemd (CI: `deploy-config-ci`) |
 | `scripts/verify-production.sh` | `/opt/fa-api/bin/verify-production.sh` | read-only external checks (health, headers, CORS, admin 401, HTTP→HTTPS, default-deny, website CSP and bundle); see `backend-mysql/docs/GO_LIVE_PRODUCTION.md` |
 
 ## Order of use
@@ -35,11 +38,13 @@ as root, and print no secret values.
 1. AWS resources and TiDB access exist (guide sections 2–4).
 2. `sudo deploy/aws/scripts/setup-server.sh <api-domain> <ops-email>`
 3. Edit `/etc/fa-api/config.env`; `sudo deploy/aws/scripts/render-secrets.sh fa-api/prod/runtime`
-4. Download a `backend-release` artifact (tarball + `.sha256`).
+4. Move a `backend-release` artifact (tarball + `.sha256`) to the instance through the private
+   S3 bucket and check both checksums (`backend-mysql/docs/RELEASE_TRANSFER.md`).
 5. `sudo deploy/aws/scripts/deploy-release.sh <sha> fa-api-<sha>.tar.gz` → exit 3 on the first
    run (migration check); `sudo deploy/aws/scripts/run-migrations.sh status /opt/fa-api/releases/<sha>`;
    then re-run step 5 with `--migrations-applied`.
-6. Verify (guide section 10); install the CloudWatch agent; create the alarms.
+6. Verify (guide section 10); `sudo deploy/aws/scripts/setup-cloudwatch-agent.sh` (all `PASS`);
+   create the alarms; remove the release files (`RELEASE_TRANSFER.md` step 7).
 
 Exit codes of `deploy-release.sh`: `0` deployed; `1` failed (nothing switched, or switched back
 automatically); `2` usage or precondition; `3` installed but not switched, because migrations

@@ -64,12 +64,14 @@ owner/operator, **Dev** = developer, **DB** = TiDB Cloud owner.
 - [ ] Log groups with retention; SNS topic; alarms from `deploy/aws/cloudwatch/alarms.md`; test notification received — AWS
 - [ ] Route 53 health check on `/health` — AWS
 - [ ] AWS Budgets alert — AWS
+- [ ] Release-transfer S3 bucket (Block Public Access, ACLs disabled, SSE-S3, TLS-only policy, 7-day expiry) and the operator's `releases/*` permission (`RELEASE_TRANSFER.md` section 2); no S3 permission on the instance role — AWS
 
 ## E. Server
 
 - [ ] `setup-server.sh` run; `certbot renew --dry-run` succeeded — AWS
 - [ ] `/etc/fa-api/config.env` filled (`DB_HOST`, `DB_PORT`, origins); `secrets.env` rendered (0600) — AWS
-- [ ] CloudWatch agent installed and shipping `app.log` and nginx logs — AWS
+- [ ] CloudWatch agent: `setup-cloudwatch-agent.sh` run after the API started; `--check` all `PASS` (`cwagent` in `adm`, running agent has `adm`, the three log files readable); the three log groups receive events — AWS
+- [ ] Release moved through S3 and both checksums `OK` (`RELEASE_TRANSFER.md` steps 1–6); release files removed from the instance, the bucket and the workstation afterwards (step 7) — AWS
 - [ ] `check:config -- --db` shows no `WARN` and a TLS version — AWS
 - [ ] Release deployed with `deploy-release.sh` (exit 0) — AWS
 - [ ] `verify-production.sh --api https://<api-domain> --ip <eip>`: all checks passed, before the cutover (zero-traffic validation) — AWS
