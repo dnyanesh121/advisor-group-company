@@ -1,0 +1,7 @@
+{
+  "Name": "fa-website-s3",
+  "Description": "CloudFront reads the website bucket with SigV4; the bucket is not public",
+  "SigningProtocol": "sigv4",
+  "SigningBehavior": "always",
+  "OriginAccessControlOriginType": "s3"
+}

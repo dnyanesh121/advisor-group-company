@@ -34,6 +34,10 @@ as root, and print no secret values.
 | `scripts/setup-cloudwatch-agent.sh` | – | installs the signature-checked CloudWatch agent, adds `cwagent` to `adm`, loads the config, restarts, checks log access (`--check` only checks) |
 | `s3/*.json` | – | release-transfer bucket policy, lifecycle and operator policy (`backend-mysql/docs/RELEASE_TRANSFER.md`) |
 | `tests/cloudwatch-agent-access.sh` | never installed | Docker test of `setup-cloudwatch-agent.sh` on Ubuntu 24.04 with systemd (CI: `deploy-config-ci`) |
+| `frontend/` | – | website on S3 + CloudFront: routing function, response headers policy (generated), OAC, distribution, bucket policy and lifecycle ([`frontend/README.md`](frontend/README.md)) |
+| `iam/*.json` | – | GitHub OIDC trust and permissions of the website deploy role; trust and policy of the EC2 instance role |
+| `scripts/deploy-frontend.sh` | – | publishes `frontend/dist` to S3 in a safe order, invalidates CloudFront, smoke checks (`frontend-deploy` workflow) |
+| `tests/deploy-frontend.sh` | never installed | tests `deploy-frontend.sh` with a stubbed AWS CLI and a simulated CloudFront site (CI: `frontend-ci`) |
 | `scripts/verify-production.sh` | `/opt/fa-api/bin/verify-production.sh` | read-only external checks (health, headers, CORS, admin 401, HTTP→HTTPS, default-deny, website CSP and bundle); see `backend-mysql/docs/GO_LIVE_PRODUCTION.md` |
 
 ## Order of use

@@ -4,7 +4,9 @@ How the First Advisor Group enquiry API runs on AWS: **one EC2 instance (Ubuntu 
 22) behind nginx with HTTPS, using a new, empty Amazon RDS for MySQL 8.4 database in a private
 subnet.** The database is initialised from the project's migrations (schema and reference data);
 the TiDB Cloud database was used for testing only and **no TiDB data is migrated** (decision
-AWS-15). The frontend moves to S3 + CloudFront in a separate change; until then it stays on
+AWS-15). The website moves from Netlify to S3 + CloudFront as a separate step after the API
+cutover; its files, OIDC role and workflow are prepared in
+[`deploy/aws/frontend/README.md`](../../deploy/aws/frontend/README.md). Until then it stays on
 Netlify.
 
 **This is a prepared plan with tested configuration, not a record of anything built.** No AWS
@@ -116,7 +118,7 @@ None of these exist. Create them in the AWS account chosen by the business (**AW
 | 4 | EBS root volume | gp3, 20 GiB, **encrypted** | Proposed |
 | 5 | Elastic IP | Fixed address for the API DNS record | Proposed |
 | 6 | Security group `sg-fa-api` | Section 3 | Proposed |
-| 7 | IAM role + instance profile `fa-api-ec2` | `AmazonSSMManagedInstanceCore`; `CloudWatchAgentServerPolicy`; inline `secretsmanager:GetSecretValue` on the runtime secret ARN only (+ `kms:Decrypt` if a customer-managed key is used); **no** S3 permission (releases arrive through presigned URLs, row 17) | Proposed; **AWS-11** for the migration secret |
+| 7 | IAM role + instance profile `fa-api-ec2` | `AmazonSSMManagedInstanceCore`; `CloudWatchAgentServerPolicy`; inline `secretsmanager:GetSecretValue` on the runtime secret ARN only (+ `kms:Decrypt` if a customer-managed key is used) and `logs:PutRetentionPolicy` on `/fa-api/prod/*` (the agent config sets `retention_in_days`, which the managed policy does not allow); JSON in `deploy/aws/iam/ec2-instance-*.json`; **no** S3 permission (releases arrive through presigned URLs, row 17) | Proposed; **AWS-11** for the migration secret |
 | 8 | Secrets Manager | `fa-api/prod/runtime` (`DB_USER`, `DB_PASSWORD`, optional `FAST2SMS_API_KEY`); `fa-api/prod/migration` (`DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD`) | Proposed; **AWS-11** |
 | 9 | CloudWatch log groups | `/fa-api/prod/app` (90 d), `/fa-api/prod/nginx-access` (30 d), `/fa-api/prod/nginx-error` (90 d) | **AWS-10** |
 | 10 | SNS topic | `fa-api-prod-alerts`, e-mail subscribers | **AWS-10** |
@@ -135,8 +137,11 @@ None of these exist. Create them in the AWS account chosen by the business (**AW
 | – | GitHub (existing) | Environment `production` with required reviewers (only needed for the later automated deploy, section 9.4); branch protection on `main` | **AWS-6** |
 
 **Not needed for the API:** load balancer, NAT gateway, ACM certificate (Let's Encrypt on the
-instance is used instead), RDS Proxy. The frontend's S3 bucket, CloudFront distribution and its
-ACM certificate (us-east-1) belong to the separate frontend change.
+instance is used instead), RDS Proxy. The website's S3 bucket, CloudFront distribution, ACM
+certificate (us-east-1), GitHub OIDC provider and deploy role are listed in
+[`deploy/aws/frontend/README.md`](../../deploy/aws/frontend/README.md) (templates in
+`deploy/aws/frontend/` and `deploy/aws/iam/`). The JSON for row 7's instance role is
+`deploy/aws/iam/ec2-instance-*.json`.
 
 ---
 
@@ -473,15 +478,16 @@ Edit `/etc/fa-api/config.env` (or re-render `secrets.env`), run
 | Workflow | What it does |
 |---|---|
 | `backend-mysql-ci.yml` | `npm audit --omit=dev --audit-level=high`, then all Jest projects (unit, API, integration on MySQL 8.0) with the 80 % coverage gate (current coverage 100 %); runs on changes to `backend-mysql/**` and `deploy/**` |
-| `frontend-ci.yml` | lint, tests and production build of the frontend |
+| `frontend-ci.yml` | lint, tests (including the CloudFront headers policy, routing function and IAM templates), the Netlify build, an S3/CloudFront build with an example API origin, and `deploy-frontend.sh` against a stubbed AWS CLI |
+| `frontend-deploy.yml` (new) | manual, `production` environment approval, GitHub OIDC → role `fa-website-deploy`: builds a `main` commit whose frontend-ci and secret scan passed, uploads it to S3 and invalidates CloudFront ([`deploy/aws/frontend/README.md`](../../deploy/aws/frontend/README.md)). Inert until its environment variables exist. |
 | `secret-scan.yml` | gitleaks on every push and pull request |
 | `deploy-config-ci.yml` (new) | shellcheck on the scripts, `nginx -t` on the site files in Ubuntu 24.04, `systemd-analyze verify` on the unit |
 | `backend-release.yml` (new) | manual: builds the release tarball of a commit whose CI and secret scan passed, with a SHA-256 checksum; uploads it as an artifact for 30 days. **Does not deploy.** |
 
-An automated deployment (GitHub OIDC → IAM role → SSM Run Command executing
-`deploy-release.sh`, gated by a GitHub `production` environment with required reviewers) is a
-possible later step (decision **AWS-6**). It is not implemented: it needs AWS resources and
-access decisions that do not exist yet.
+The website deployment uses GitHub OIDC (`frontend-deploy.yml`). For the API, an automated
+deployment (GitHub OIDC → IAM role → SSM Run Command executing `deploy-release.sh`, gated by the
+same `production` environment) is a possible later step (decision **AWS-6**). It is not
+implemented: the API deployment stays manual.
 
 ---
 
@@ -583,6 +589,7 @@ production deployment.
 | **DB-1** | Least-privilege accounts on RDS (section 4.2); the RDS master is never used by the app. The TiDB credentials used by Render are rotated or removed when Render is retired (G9) | before go-live |
 | **E3** | Proxy chain → `TRUST_PROXY` (= 1 with AWS-4 as proposed) | before go-live |
 | **E4** | Production website origins (`CORS_PUBLIC_ORIGINS`; add any custom domain) | before go-live |
+| **FE-1/2/3** | Website on CloudFront: site domain and certificate; WAF, access logs and price class; when Netlify is retired ([`deploy/aws/frontend/README.md`](../../deploy/aws/frontend/README.md)) | before the website move |
 | **E7 / E10** | Fast2SMS key and test number, or stay without SMS (SMS is switched off in code) | before go-live |
 | **S1** | Confirm the MongoDB Atlas database user from the old exposed credential is deleted | before go-live |
 | **A1** | What happens to enquiries assigned to a deactivated admin (today: kept; the count is recorded in the audit log) | business |

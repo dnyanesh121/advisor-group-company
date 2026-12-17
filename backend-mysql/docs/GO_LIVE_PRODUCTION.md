@@ -318,6 +318,9 @@ diagnosis. Then set `VITE_API_URL` back to the Render URL so the next build matc
 4. Code follow-up (normal pull request): replace the Render URL as the default `connect-src` in
    `frontend/public/_headers`, its tests and `frontend-ci.yml`; remove the `PROXY_DIAGNOSTICS`
    code (A6); update `ROLLBACK_RUNBOOK.md` section 6.
+5. **Website move to S3 + CloudFront** (separate change, own approval, after the API has been
+   stable): follow [`deploy/aws/frontend/README.md`](../../deploy/aws/frontend/README.md)
+   (decisions FE-1 to FE-3). Netlify stays unchanged as its rollback until FE-3.
 
 ---
 

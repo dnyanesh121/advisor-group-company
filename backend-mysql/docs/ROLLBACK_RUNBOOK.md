@@ -128,6 +128,22 @@ them (read-only) and re-enters them in RDS before the next cutover attempt.
 
 After Render is retired this path no longer exists: fix forward on AWS (sections 1–4).
 
+## 6a. Website on S3 + CloudFront
+
+Only after the website has moved (`deploy/aws/frontend/README.md`).
+
+1. Actions → `frontend-deploy` → run it for the last good commit (reviewer approval). It
+   rebuilds that commit, uploads it, invalidates `/*` and runs the smoke checks.
+2. If the workflow cannot run: with the `fa-website-deploy` role, restore the previous versions
+   of `index.html` and the other non-asset files from S3 versioning, then
+   `aws cloudfront create-invalidation --distribution-id <id> --paths '/*'`.
+3. If the response headers policy was changed (CSP), put the previous policy back first. Every
+   run of the workflow keeps its policy as an artifact.
+4. Until FE-3 (Netlify retired): point the site's DNS back at Netlify. That site was left
+   unchanged.
+5. `verify-production.sh --api https://<api-domain> --origin https://<site-domain> --frontend https://<site-domain>`
+   must pass.
+
 ## 7. Who decides
 
 The person deploying may run sections 1–3 and 5 at any time. Section 4 restores and section 6

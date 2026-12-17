@@ -1,0 +1,11 @@
+{
+  "Rules": [
+    {
+      "ID": "expire-replaced-site-files",
+      "Filter": {},
+      "Status": "Enabled",
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 30 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    }
+  ]
+}

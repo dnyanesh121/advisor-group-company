@@ -8,7 +8,7 @@
 |---|---|
 | Base commit | `8052e44` + MySQL 8.4 CI (`0edb67e`) + RDS fresh-database changes (2026-12-17) |
 | Source documents | `backend-mysql/docs/DEPLOYMENT_AWS.md` (full guide), `deploy/aws/README.md` (files and order), `PRODUCTION_CHECKLIST.md`, `ROLLBACK_RUNBOOK.md`, `ENVIRONMENT_VARIABLES.md`, `BACKUP_RESTORE.md`, `GO_LIVE_PRODUCTION.md` |
-| Owner decision | 2026-12-17 (AWS-15): API on **EC2**; a **new, empty Amazon RDS for MySQL 8.4** database initialised from the migrations, **no TiDB data migrated**; website to S3 + CloudFront in a separate change (Netlify until then) |
+| Owner decision | 2026-12-17 (AWS-15): API on **EC2**; a **new, empty Amazon RDS for MySQL 8.4** database initialised from the migrations, **no TiDB data migrated**; website to S3 + CloudFront as a separate step after the API cutover (Netlify until then; prepared in `deploy/aws/frontend/README.md`: private S3 bucket with OAC, CloudFront response headers policy generated from `_headers`, SPA routing function, `frontend-deploy` workflow with GitHub OIDC and `production` approval) |
 
 ## 14.1 Status: code and configuration vs infrastructure
 
