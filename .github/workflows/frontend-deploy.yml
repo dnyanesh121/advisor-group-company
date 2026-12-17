@@ -1,0 +1,117 @@
+name: frontend-deploy
+
+# Builds the website for one commit of main and publishes it to the private S3 bucket behind
+# CloudFront (deploy/aws/frontend/README.md). Manual only. Inert until the AWS resources and the
+# GitHub environment "production" exist: every setting comes from that environment's variables,
+# and the job stops before building if one is missing.
+#
+# Credentials: GitHub OIDC → IAM role fa-website-deploy (deploy/aws/iam/), trusted only for
+# repo:dnyanesh121/advisor-group-company:environment:production. No AWS keys are stored in GitHub.
+# The environment's required reviewers approve each run (decision AWS-6).
+#
+# Environment "production" variables (not secrets; none is confidential):
+#   AWS_REGION                 region of the site bucket, e.g. ap-south-1
+#   FRONTEND_DEPLOY_ROLE_ARN   arn:aws:iam::<account-id>:role/fa-website-deploy
+#   FRONTEND_BUCKET            fa-website-prod-<account-id>
+#   CLOUDFRONT_DISTRIBUTION_ID E...
+#   SITE_URL                   https://<site-domain> (no trailing slash)
+#   VITE_API_URL               https://<api-domain>  (the AWS API)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Commit SHA (40 hex) on main to deploy; must have passed frontend-ci and secret-scan'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      FRONTEND_DEPLOY_ROLE_ARN: ${{ vars.FRONTEND_DEPLOY_ROLE_ARN }}
+      FRONTEND_BUCKET: ${{ vars.FRONTEND_BUCKET }}
+      CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      VITE_API_URL: ${{ vars.VITE_API_URL }}
+    steps:
+      - name: Check the inputs and the environment variables
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || fail "ref must be a full 40-character commit SHA"
+          [[ "$AWS_REGION" =~ ^[a-z]{2}(-[a-z]+)+-[0-9]$ ]] || fail "variable AWS_REGION is missing or invalid"
+          [[ "$FRONTEND_DEPLOY_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$ ]] || fail "variable FRONTEND_DEPLOY_ROLE_ARN is missing or invalid"
+          [[ "$FRONTEND_BUCKET" =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]] || fail "variable FRONTEND_BUCKET is missing or invalid"
+          [[ "$CLOUDFRONT_DISTRIBUTION_ID" =~ ^E[A-Z0-9]{8,20}$ ]] || fail "variable CLOUDFRONT_DISTRIBUTION_ID is missing or invalid"
+          [[ "$SITE_URL" =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || fail "variable SITE_URL is missing or invalid (https://host, no trailing slash)"
+          [[ "$VITE_API_URL" =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || fail "variable VITE_API_URL is missing or invalid (https://host, no path)"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Only commits on main
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$REF" origin/main || { echo "::error::$REF is not on main"; exit 1; }
+      - name: Require green CI for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.ref }}
+        run: |
+          for wf in frontend-ci.yml secret-scan.yml; do
+            n="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$wf" --commit "$SHA" --status success --json databaseId --jq 'length')"
+            [[ "$n" -ge 1 ]] || { echo "::error::$wf has no successful run for $SHA (frontend-ci can be started by hand on main)"; exit 1; }
+            echo "$wf: passed for $SHA"
+          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install, test and build with the AWS API URL
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: CloudFront response headers policy for this build (for the record)
+        working-directory: frontend
+        run: |
+          npm run --silent cloudfront:headers -- dist/_headers > response-headers-policy.json
+          cat response-headers-policy.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-${{ inputs.ref }}
+          path: |
+            frontend/dist
+            frontend/response-headers-policy.json
+          retention-days: 30
+          if-no-files-found: error
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.FRONTEND_DEPLOY_ROLE_ARN }}
+          role-session-name: frontend-deploy-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 900
+      - name: Publish to S3, invalidate CloudFront, smoke checks
+        run: |
+          deploy/aws/scripts/deploy-frontend.sh --dist frontend/dist --bucket "$FRONTEND_BUCKET" \
+            --distribution "$CLOUDFRONT_DISTRIBUTION_ID" --api-origin "$VITE_API_URL" --site "$SITE_URL"

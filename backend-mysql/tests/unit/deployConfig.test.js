@@ -5,6 +5,7 @@
  * proxy trust, ports, body limits, shutdown timing and production configuration rules.
  */
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadEnv } = require('../../src/config/env');
@@ -175,6 +176,61 @@ describe('deploy/aws configuration', () => {
     expect(grants.enquiries).not.toContain('DELETE');
     expect(grants.audit_logs).toEqual(['SELECT', 'INSERT']);
     expect(sql).not.toMatch(/ON advisor_group_company\.\*/);
+  });
+
+  test('database: Amazon RDS for MySQL on 3306 over verified TLS, with the CA bundle setup-server.sh installs', () => {
+    expect(config).toMatchObject({ DB_PORT: '3306', DB_SSL: 'true', DB_HOST: '<rds-endpoint-hostname>' });
+    const setup = read('scripts/setup-server.sh');
+    expect(setup).toContain(`install -o root -g root -m 0644 "$here/rds/global-bundle.pem" ${config.DB_SSL_CA}`);
+    expect(setup).toMatch(/sha256sum -c --quiet global-bundle\.pem\.sha256\) \|\| die/);
+    // The app opens DB_SSL_CA as user fa-api; /etc/fa-api is 0750 root, so the bundle must live elsewhere.
+    expect(setup).toMatch(/install -d -o root -g root -m 0750 \/etc\/fa-api$/m);
+    expect(config.DB_SSL_CA.startsWith('/etc/fa-api/')).toBe(false);
+    expect(setup).toContain(`install -d -o root -g root -m 0755 ${path.posix.dirname(config.DB_SSL_CA)}`);
+    expect(setup).not.toMatch(/tidb/i);
+  });
+
+  test('RDS CA bundle: checksum matches and every certificate is a valid, self-signed Amazon RDS root CA', () => {
+    const pem = read('rds/global-bundle.pem');
+    const [sum, name] = read('rds/global-bundle.pem.sha256').trim().split(/\s+/);
+    expect(name).toBe('global-bundle.pem');
+    expect(crypto.createHash('sha256').update(fs.readFileSync(path.join(DEPLOY, 'rds/global-bundle.pem'))).digest('hex')).toBe(sum);
+    const blocks = pem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g);
+    expect(pem.replace(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g, '').trim()).toBe('');
+    expect(blocks.length).toBeGreaterThan(0);
+    const inAYear = Date.now() + 365 * 24 * 3600 * 1000;
+    for (const block of blocks) {
+      const cert = new crypto.X509Certificate(block);
+      expect([cert.subject, cert.ca, cert.subject === cert.issuer, cert.verify(cert.publicKey)]).toEqual([cert.subject, true, true, true]);
+      expect(cert.subject).toMatch(/^OU=Amazon RDS$/m);
+      expect(cert.subject).toMatch(/^O=Amazon Web Services\\, Inc\.$/m); // Node escapes the comma
+      expect([cert.subject, new Date(cert.validTo).getTime() > inAYear]).toEqual([cert.subject, true]);
+    }
+  });
+
+  test('sql/db-users.sql: two TLS-only accounts; the migration account gets DDL, the runtime account nothing yet', () => {
+    const sql = read('sql/db-users.sql');
+    expect(sql).toMatch(/CREATE DATABASE IF NOT EXISTS advisor_group_company\s+CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;/);
+    const users = [...sql.matchAll(/^CREATE USER IF NOT EXISTS '(<[a-z-]+>)'@'%' IDENTIFIED BY '(<[a-z-]+>)' REQUIRE SSL;$/gm)];
+    expect(users.map((m) => m[1])).toEqual(['<app-user>', '<migration-user>']);
+    const grants = [...sql.matchAll(/^GRANT ([\s\S]+?)\s+ON (\S+) TO '(<[a-z-]+>)'@'%';$/gm)];
+    expect(grants.map((m) => [m[2], m[3]])).toEqual([['advisor_group_company.*', '<migration-user>']]);
+    expect(grants[0][1].split(',').map((x) => x.trim())).toEqual([
+      'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER', 'DROP', 'INDEX', 'REFERENCES',
+    ]);
+    expect(sql).not.toMatch(/GRANT ALL|WITH GRANT OPTION|SUPER|\*\.\*/);
+  });
+
+  test('run-migrations.sh: fresh database needs an explicit "initialise", every apply an RDS snapshot', () => {
+    const src = read('scripts/run-migrations.sh');
+    expect(src).toMatch(/grep -q '\^No Completed Migration files Found' <<<"\$status" && fresh=1/);
+    expect(src).toMatch(/\[\[ "\$init" == initialise \]\] \|\| die/);
+    expect(src).toMatch(/manual RDS snapshot/);
+    expect(src).not.toMatch(/tidb/i);
+    // Migration secret values follow the same character rules as render-secrets.sh.
+    const rule = /select\(\.value \| type == "string" and length > 0 and \(test\("\[\\\\s\\"'"'"'\$\\\\\\\\#\]"\) \| not\)\)/;
+    expect(src).toMatch(rule);
+    expect(read('scripts/render-secrets.sh')).toMatch(rule);
   });
 
   test('cloudwatch: the agent user reads every shipped log through group adm (config, log files and script agree)', () => {

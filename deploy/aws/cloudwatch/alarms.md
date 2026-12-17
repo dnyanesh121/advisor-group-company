@@ -26,4 +26,16 @@ Instance and endpoint alarms:
 | External health | Route 53 health check on `https://<api-domain>/health`, search string `"db":"ok"` | unhealthy for 3 checks |
 | Certificate | Let's Encrypt expiry e-mails to the setup-server.sh contact; `certbot renew --dry-run` monthly | – |
 
-Database metrics (connections, latency, storage) are in the TiDB Cloud console, not CloudWatch.
+Database alarms (Amazon RDS metrics in CloudWatch, namespace `AWS/RDS`, dimension
+`DBInstanceIdentifier`):
+
+| Alarm | Metric | Threshold |
+|---|---|---|
+| Storage | `FreeStorageSpace` | < 20 % of the allocated storage (and storage autoscaling on) |
+| CPU | `CPUUtilization` | > 80 % for 15 min |
+| Memory | `FreeableMemory` | < 10 % of the instance memory for 15 min |
+| Connections | `DatabaseConnections` | > 80 % of `max_connections` for 10 min (the API uses at most `DB_POOL_MAX`) |
+| Latency | `ReadLatency`, `WriteLatency` | > 20 ms average for 15 min (tune after a week) |
+| Events | RDS event subscription (failover, maintenance, low storage, backup failure, configuration change) | to the same SNS topic |
+
+Export the RDS `error` and `slowquery` logs to CloudWatch Logs (retention per AWS-10).

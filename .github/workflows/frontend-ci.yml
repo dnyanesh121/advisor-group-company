@@ -1,18 +1,29 @@
 name: frontend-ci
 
-# Lint, unit tests (including the Netlify security-header and CSP build-step tests),
-# production build and dependency audit for the React/Vite site deployed on Netlify.
-# Nothing is deployed from here: Netlify builds the site itself.
+# Lint, unit tests (including the security-header, CSP build-step and CloudFront tests),
+# production builds and dependency audit for the React/Vite site. Nothing is deployed from here:
+# Netlify builds the site itself today; S3 + CloudFront is published by frontend-deploy, which
+# requires a successful run of this workflow for the commit (start it by hand on main if the
+# commit changed nothing below).
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - 'frontend/**'
+      - 'deploy/aws/frontend/**'
+      - 'deploy/aws/iam/**'
+      - 'deploy/aws/scripts/deploy-frontend.sh'
       - '.github/workflows/frontend-ci.yml'
+      - '.github/workflows/frontend-deploy.yml'
   pull_request:
     paths:
       - 'frontend/**'
+      - 'deploy/aws/frontend/**'
+      - 'deploy/aws/iam/**'
+      - 'deploy/aws/scripts/deploy-frontend.sh'
       - '.github/workflows/frontend-ci.yml'
+      - '.github/workflows/frontend-deploy.yml'
 
 permissions:
   contents: read
@@ -43,3 +54,17 @@ jobs:
         run: npm run build
       - name: dist/_headers matches public/_headers for the current API
         run: cmp dist/_headers public/_headers
+      # The same build for S3 + CloudFront with an example AWS API origin: the build step must add
+      # it to connect-src, and the CloudFront response headers policy must be generated from it.
+      - name: AWS build (example API origin) and CloudFront response headers policy
+        env:
+          VITE_API_URL: https://api.example.com
+        run: |
+          npm run build -- --outDir dist-aws --emptyOutDir
+          grep -q "connect-src 'self' https://advisor-group-mysql-api.onrender.com https://api.example.com;" dist-aws/_headers
+          npm run --silent cloudfront:headers -- dist-aws/_headers > "$RUNNER_TEMP/policy.json"
+          grep -q 'https://api.example.com;' "$RUNNER_TEMP/policy.json"
+          grep -qF 'https://api.example.com' dist-aws/assets/*.js
+      - name: deploy-frontend.sh against a stubbed AWS CLI and site (order, cache headers, refusals)
+        working-directory: .
+        run: deploy/aws/tests/deploy-frontend.sh frontend/dist-aws

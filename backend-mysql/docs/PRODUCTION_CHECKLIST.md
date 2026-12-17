@@ -1,17 +1,19 @@
-# Production deployment checklist (AWS EC2 + TiDB Cloud + Netlify)
+# Production deployment checklist (AWS EC2 + Amazon RDS for MySQL 8.4 + Netlify)
 
 Direct production deployment, no staging instance (AWS-12 closed). Run it in the order and with
 the approval gates of [`GO_LIVE_PRODUCTION.md`](GO_LIVE_PRODUCTION.md); this list is the summary.
 
 `[x]` = done and verified in this repository (local tests or a local rehearsal).
-`[ ]` = pending: needs a decision, an AWS/TiDB/Netlify action, or a production check that this
+`[ ]` = pending: needs a decision, an AWS/Netlify action, or a production check that this
 project was not allowed to perform. Owner column: **Biz** = business owner, **AWS** = AWS account
-owner/operator, **Dev** = developer, **DB** = TiDB Cloud owner.
+owner/operator, **Dev** = developer.
 
 ## A. Code and repository
 
 - [x] Backend tests: 622/622 pass, coverage 100 % (gate 80 %) on MySQL 8.0 — Dev
-- [x] Same suite on a disposable TiDB v8.5.3: new lockout/deactivation tests pass; 12 known TiDB-difference failures, identical on the base commit — Dev
+- [x] Backend CI on MySQL 8.0 **and 8.4** (branch `ci/mysql-84-matrix`, GitHub Actions run 49799081212: 627/627 on each, 100 % coverage); merge pending — Dev
+- [x] Fresh-database rehearsal on MySQL 8.4.13 with TLS required (2026-12-17): `db-users.sql`, `run-migrations.sh` status/refusals/initialisation, `app-grants.sql` after the migrations, `check:config --db` (TLSv1.3, name verified), application account refused DDL, `admin:create`, `/health`, admin login — Dev
+- [x] Amazon RDS CA bundle in the repository with its SHA-256, checked in CI (`update-rds-ca-bundle.sh --check`, unit tests) and installed by `setup-server.sh` — Dev
 - [x] Frontend: 44/44 tests, lint 0 errors (5 old unused-variable warnings), production build OK — Dev
 - [x] `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities (backend and frontend) — Dev
 - [x] Secret scan (gitleaks): no findings in the working tree or Git history — Dev
@@ -36,23 +38,27 @@ owner/operator, **Dev** = developer, **DB** = TiDB Cloud owner.
 - [ ] AWS-5 operator access (proposed Session Manager, no SSH) — AWS
 - [ ] AWS-6 who deploys; AWS-9 incident roles; AWS-10 alert recipients and retention — Biz
 - [ ] AWS-7 backup RPO/RTO; AWS-11 secret rotation; AWS-13 session revocation — Biz/AWS
-- [ ] AWS-16 TiDB access (IP list or PrivateLink); AWS-17 Render retirement date — Biz/DB
+- [x] AWS-15 database platform: new Amazon RDS for MySQL 8.4, initialised from the migrations; no TiDB data migrated (owner, 2026-12-17; attach the written approval) — Biz
+- [ ] NET-1 VPC layout; DB-2 RDS class, Multi-AZ, storage, backup retention, log export (billable) — Biz/AWS
+- [ ] DB-3 first super-admin (name, e-mail), present at the Session Manager session — Biz
+- [ ] AWS-17 Render retirement date — Biz
 - [x] AWS-12 staging: closed, direct production deployment (GO_LIVE_PRODUCTION.md section 0) — Biz
 - [x] A4 20-failure account lock: approved by the owner (2026-12-12) — Biz
 - [ ] A1 deactivated-admin enquiries; A5 data retention — Biz
 - [ ] E4 production origins (custom domain?); E7/E10 SMS — Biz
 - [ ] S1 old MongoDB Atlas database user confirmed deleted — Biz
 
-## C. TiDB Cloud (no changes made by this project)
+## C. Amazon RDS (nothing exists yet)
 
-- [ ] Application account (`REQUIRE SSL`, table-level grants from `deploy/aws/sql/app-grants.sql`) and migration account created (DEPLOYMENT_AWS.md 4.2) — DB
-- [ ] Render switched to the application account; broad credential retired and rotated (DB-1) — DB
-- [ ] Elastic IP in the IP access list (or PrivateLink) — DB
-- [ ] Automatic backups and retention confirmed; point-in-time recovery if available — DB
-- [ ] Restore drill done once; time recorded (BACKUP_RESTORE.md section 6) — DB
-- [ ] `migrate:status` on production shows all 4 migrations applied, none pending — DB
-- [ ] Read-only checks in `database/TIDB-PRODUCTION.md` section 4 done — DB
-- [ ] Alert e-mails enabled in the TiDB Cloud console — DB
+- [ ] VPC with 2 private subnets in 2 AZs; DB subnet group `fa-db-private`; security group `sg-rds` (3306 from `sg-fa-api` only) — AWS
+- [ ] Parameter group `fa-mysql84` (`require_secure_transport=1`, utf8mb4 / `utf8mb4_0900_ai_ci`, UTC, slow query log) — AWS
+- [ ] RDS for MySQL 8.4: not publicly accessible, encrypted, deletion protection, automated backups + point-in-time restore, CA `rds-ca-rsa2048-g1`, master password managed by RDS, log export — AWS
+- [ ] `db-users.sql` run as the RDS master over TLS; both passwords stored in Secrets Manager only — AWS
+- [ ] TLS test from the instance: `openssl s_client … -verify_hostname` returns 0, `check:config --db` reports TLS (DEPLOYMENT_AWS.md 4.1) — AWS
+- [ ] Manual snapshot `pre-init-<sha>`; `run-migrations.sh apply` initialised the database (4 applied, none pending); `app-grants.sql` applied — AWS
+- [ ] First super_admin created with `admin:create` (DB-3) — AWS/Biz
+- [ ] RDS event notifications and RDS alarms to the alert recipients — AWS
+- [ ] Restore drill done once; time recorded (BACKUP_RESTORE.md section 6) — AWS
 
 ## D. AWS (nothing exists yet)
 
@@ -69,7 +75,7 @@ owner/operator, **Dev** = developer, **DB** = TiDB Cloud owner.
 ## E. Server
 
 - [ ] `setup-server.sh` run; `certbot renew --dry-run` succeeded — AWS
-- [ ] `/etc/fa-api/config.env` filled (`DB_HOST`, `DB_PORT`, origins); `secrets.env` rendered (0600) — AWS
+- [ ] `/etc/fa-api/config.env` filled (`DB_HOST` = RDS endpoint, origins); `/opt/fa-api/ca/rds-ca-bundle.pem` installed; `secrets.env` rendered (0600) — AWS
 - [ ] CloudWatch agent: `setup-cloudwatch-agent.sh` run after the API started; `--check` all `PASS` (`cwagent` in `adm`, running agent has `adm`, the three log files readable); the three log groups receive events — AWS
 - [ ] Release moved through S3 and both checksums `OK` (`RELEASE_TRANSFER.md` steps 1–6); release files removed from the instance, the bucket and the workstation afterwards (step 7) — AWS
 - [ ] `check:config -- --db` shows no `WARN` and a TLS version — AWS
@@ -77,14 +83,14 @@ owner/operator, **Dev** = developer, **DB** = TiDB Cloud owner.
 - [ ] `verify-production.sh --api https://<api-domain> --ip <eip>`: all checks passed, before the cutover (zero-traffic validation) — AWS
 - [ ] Verification table in DEPLOYMENT_AWS.md section 10 all as expected — AWS
 - [ ] Rate-limit check from two networks (6th request `429`, other network `201`) — AWS
-- [x] Deploy, automatic rollback and `rollback-release.sh` rehearsed in a local Ubuntu 24.04 systemd container against TLS-only TiDB (2026-12-12) — Dev
+- [x] Deploy, automatic rollback and `rollback-release.sh` rehearsed in a local Ubuntu 24.04 systemd container (2026-12-12) — Dev
 - [ ] Netlify rollback target recorded (ID of the published deploy before the cutover) — Dev
 
 ## F. Cutover (approved change, separate from the steps above)
 
-- [ ] Manual TiDB backup taken just before — DB
+- [ ] Manual RDS snapshot taken just before — AWS
 - [ ] Netlify `VITE_API_URL` = `https://<api-domain>`; redeployed; `verify-production.sh --frontend` confirms CSP and bundle — Dev
 - [ ] Staff CSV export helper: `FA_API_URL` updated (STAFF_CSV_EXPORT.md) — Dev
 - [ ] Test enquiry from the live site reaches AWS (journal `enquiry received`) — Dev
-- [ ] Render kept running for the agreed window (AWS-17); then retired and its credentials revoked — Biz
+- [ ] Render kept running for the agreed window (AWS-17); then retired and its TiDB credentials revoked; TiDB Cloud kept or deleted by separate decision — Biz
 - [ ] After AWS proxy verification: remove `PROXY_DIAGNOSTICS` code (A6) — Dev

@@ -36,15 +36,15 @@ A `.env` file is **never** read when `NODE_ENV=production`.
 | `LOG_LEVEL` | no | `info` | `info` | no | `fatal` … `trace`, `silent`. |
 | `TRUST_PROXY` | no | `0` | `1` (nginx only) | no | Number of trusted proxy hops; must match nginx's `X-Forwarded-For $remote_addr`. Drives rate limits, lockout and audit IPs. `2` only if an ALB is added in front of nginx. |
 | `PROXY_DIAGNOSTICS` | no | `false` | `false` | no | Temporary measurement aid (P2-02). `check:config` warns if `true`. |
-| `DB_HOST` | yes | – | TiDB Cloud endpoint host name | no (but do not publish) | Must match the TLS certificate (host name is verified). Never an IP address in production. |
-| `DB_PORT` | no | `3306` | `4000` (confirm in the TiDB Cloud console) | no | |
+| `DB_HOST` | yes | – | Amazon RDS instance endpoint (`<instance>.<id>.<region>.rds.amazonaws.com`) | no (but do not publish) | Must match the TLS certificate (host name is verified). Never an IP address, CNAME or alias in production. |
+| `DB_PORT` | no | `3306` | `3306` | no | |
 | `DB_USER` | yes | – | application account | **yes** | Table-level grants only (`deploy/aws/sql/app-grants.sql`). |
 | `DB_PASSWORD` | yes | – | | **yes** | Letters and digits only (systemd file format). |
 | `DB_MIGRATION_USER` | no | – | **not** in the service environment | **yes** | Both or neither. Used only by `migrate`, `migrate:status`, `migrate:rollback`; supplied by `run-migrations.sh` for one command. |
 | `DB_MIGRATION_PASSWORD` | no | – | as above | **yes** | |
 | `DB_NAME` | yes | – | `advisor_group_company` | no | `^[A-Za-z0-9_]+$`. |
 | `DB_SSL` | yes in prod | `false` | `true` | no | Production refuses `false`. |
-| `DB_SSL_CA` | no | Node's built-in CA list | unset, or `/etc/fa-api/tidb-ca.pem` if TiDB Cloud provides a cluster CA | no | PEM text or a file path; use a path in systemd files. |
+| `DB_SSL_CA` | no | Node's built-in CA list | `/opt/fa-api/ca/rds-ca-bundle.pem` (installed by `setup-server.sh` from `deploy/aws/rds/`, checksum verified) | no | PEM text or a file path; use a path in systemd files. The file must be readable by user `fa-api` (not under `/etc/fa-api`, which is `0750` root). |
 | `DB_POOL_MAX` | no | `10` | `10` | no | 1–50. Keep below the cluster's connection limit minus migrations (5) and operators. |
 | `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` | no | `false` | `false` | no | Local MySQL without TLS only; refused in production. |
 | `SESSION_COOKIE_NAME` | no | `__Host-fa_admin_sid` | default | no | Production requires the `__Host-` prefix (HTTPS only). Local HTTP development may use `fa_admin_sid`. |

@@ -10,6 +10,9 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dist-aws
+# written by frontend-deploy (CloudFront response headers policy of the build)
+response-headers-policy.json
 *.local
 
 # Editor directories and files
