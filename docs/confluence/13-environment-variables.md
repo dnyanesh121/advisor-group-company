@@ -28,17 +28,17 @@
 | `LOG_LEVEL` | No | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` | `info` | No | `info` recommended |
 | `TRUST_PROXY` | No | integer 0–10 (proxy hops) | `0` | No | Must equal the real hop count (planned AWS: `1`). Do not change on Render without measurement |
 | `PROXY_DIAGNOSTICS` | No | `true` \| `false` | `false` | No | Keep `false` (temporary feature) |
-| `DB_HOST` | **Yes** | non-empty | – | Sensitive | TiDB Cloud endpoint |
-| `DB_PORT` | No | 1–65535 | `3306` | No | TiDB Cloud endpoints normally use `4000` (confirm in the TiDB Cloud console) |
+| `DB_HOST` | **Yes** | non-empty | – | Sensitive | AWS: the Amazon RDS endpoint name exactly (verified against the certificate; no IP or CNAME). Render today: TiDB Cloud endpoint |
+| `DB_PORT` | No | 1–65535 | `3306` | No | AWS (RDS): `3306`. Render today (TiDB Cloud): `4000` |
 | `DB_USER` | **Yes** | non-empty | – | Sensitive | Least-privilege application account |
 | `DB_PASSWORD` | **Yes** | non-empty | – | **Secret** | Platform secret store only |
 | `DB_MIGRATION_USER` | No | non-empty | – | Sensitive | Only in the migration step; both or neither |
 | `DB_MIGRATION_PASSWORD` | No | non-empty | – | **Secret** | Only in the migration step; both or neither |
-| `DB_NAME` | **Yes** | `^[A-Za-z0-9_]+$` | – | No | `advisor_group_company` (current TiDB database, per owner) |
+| `DB_NAME` | **Yes** | `^[A-Za-z0-9_]+$` | – | No | `advisor_group_company` (created on RDS by `deploy/aws/sql/db-users.sql`) |
 | `DB_SSL` | No | `true` \| `false` | `false` | No | **Must be `true`** (startup fails otherwise) |
-| `DB_SSL_CA` | No | PEM text or file path | – | No (public CA) | Optional; Node's default CA store is used when unset. On AWS use a **file path** (systemd environment files cannot hold multi-line PEM) |
+| `DB_SSL_CA` | No | PEM text or file path | – | No (public CA) | AWS: `/opt/fa-api/ca/rds-ca-bundle.pem` (Amazon RDS CA bundle, installed by `setup-server.sh` after a checksum check). A **file path** readable by user `fa-api` (systemd environment files cannot hold multi-line PEM) |
 | `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` | No | `true` \| `false` | `false` | No | **Refused in production** |
-| `DB_POOL_MAX` | No | 1–50 | `10` | No | Size to the TiDB plan's connection limit |
+| `DB_POOL_MAX` | No | 1–50 | `10` | No | Pool + migration connections must stay below the RDS instance's `max_connections` |
 | `SESSION_COOKIE_NAME` | No | `^[A-Za-z0-9_-]+$` | `__Host-fa_admin_sid` | No | **Must start with `__Host-`** |
 | `CORS_PUBLIC_ORIGINS` | Yes in production | comma-separated exact origins (`scheme://host[:port]`) | empty | No | **Required; `https://` only** (the Netlify site origin) |
 | `CORS_ADMIN_ORIGINS` | No | same format | empty | No | Empty in this phase (no admin UI); `https://` only if set |
@@ -72,7 +72,7 @@ Set locally in `frontend/.env.local` (git-ignored) or in the Netlify build envir
 | `CORS_PUBLIC_ORIGINS` | `http://localhost:5173` | unset | Netlify origin (not verifiable) | `https://advisor-group-company.netlify.app` and any custom domain |
 | `TRUST_PROXY` | `0` | `0` | not verifiable | `1` (one nginx hop) |
 | `HOST` | unset | unset | not verifiable | unset → `127.0.0.1` |
-| `DB_HOST`/`DB_PORT` | `127.0.0.1`/`3306` | `127.0.0.1`/`3306` | TiDB Cloud | TiDB Cloud (`4000`) |
+| `DB_HOST`/`DB_PORT` | `127.0.0.1`/`3306` | `127.0.0.1`/`3306` | TiDB Cloud (test data) | Amazon RDS endpoint / `3306` |
 | `VITE_API_URL` | `http://localhost:5000` | Render URL | Render URL | AWS API URL (to be decided) |
 
 ## 13.5 Handling secrets

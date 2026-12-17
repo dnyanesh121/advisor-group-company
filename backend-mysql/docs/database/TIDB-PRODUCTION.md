@@ -1,5 +1,10 @@
 # TiDB production database: constraints, foreign keys and read-only checks
 
+> **Historical (2026-12-17).** The AWS go-live uses a new Amazon RDS for MySQL 8.4 database,
+> initialised from the migrations; the TiDB Cloud database held test data only and is not
+> migrated (decision AWS-15). The checks below are kept as the record of the TiDB test
+> database and are **not** steps of the go-live. RDS: `../DEPLOYMENT_AWS.md` section 4.
+
 The current, temporary production database is **TiDB Cloud** (database `advisor_group_company`). Development,
 tests and CI run on **MySQL 8.0**.
 

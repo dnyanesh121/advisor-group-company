@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: shellcheck (warnings fail the build)
         run: shellcheck -S warning deploy/aws/scripts/*.sh deploy/aws/scripts/fa-api-run deploy/aws/tests/*.sh
+      - name: Amazon RDS CA bundle (checksum, and only valid self-signed Amazon RDS root CAs)
+        run: deploy/aws/scripts/update-rds-ca-bundle.sh --check
       - name: nginx -t on Ubuntu 24.04 (the target OS) with a throw-away self-signed certificate
         run: |
           docker run --rm -v "$PWD/deploy/aws:/d:ro" ubuntu:24.04 bash -euo pipefail -c '

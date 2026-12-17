@@ -1,13 +1,14 @@
--- Least-privilege grants for the APPLICATION account (DB_USER) on TiDB Cloud or MySQL 8.
--- Run once as an administrator over TLS, after the migrations have created the tables.
--- Replace <app-user> (on TiDB Cloud Serverless/Starter it carries the cluster prefix,
--- for example '<prefix>.fa_app') and the password placeholder; never commit real values.
+-- Least-privilege grants for the APPLICATION account (DB_USER) on Amazon RDS for MySQL 8.4.
+-- Run once as the RDS master user over TLS, AFTER the migrations have created the tables
+-- (table-level grants need the tables). The account itself comes from db-users.sql.
+-- Replace <app-user>; never commit real values.
 -- Verified 2026-12-12 on a local MySQL 8.0 database: every API flow (enquiry, login, per-source
 -- lockout, sessions, enquiry management, notes, assignment, export, user and business
 -- administration, audit log, logout-all) and both background sweepers work with exactly these
--- grants. See backend-mysql/docs/DEPLOYMENT_AWS.md section 4.2. Not yet run on TiDB Cloud.
+-- grants; on MySQL 8.4.13 the grants apply and the account is refused without TLS.
+-- See backend-mysql/docs/DEPLOYMENT_AWS.md section 4.2.
 --
--- CREATE USER '<app-user>'@'%' IDENTIFIED BY '<generated-password>' REQUIRE SSL;
+-- (account created by db-users.sql: CREATE USER '<app-user>'@'%' ... REQUIRE SSL)
 
 GRANT SELECT                 ON advisor_group_company.roles                 TO '<app-user>'@'%';
 GRANT SELECT                 ON advisor_group_company.permissions           TO '<app-user>'@'%';

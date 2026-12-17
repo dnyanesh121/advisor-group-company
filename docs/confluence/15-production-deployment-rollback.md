@@ -1,25 +1,23 @@
 # 15. Production Deployment and Rollback Plan
 
-> **Status: PLAN – NOT EXECUTED.** Nothing on this page has been carried out. Every production step needs explicit owner approval at the time. The current production system (Netlify, Render, TiDB Cloud) stays unchanged until the cutover is approved.
+> **Status: PLAN – NOT EXECUTED.** Nothing on this page has been carried out. Every production step needs explicit owner approval at the time. The current system (Netlify, Render, TiDB Cloud test database) stays unchanged until the cutover is approved. The AWS API uses a **new Amazon RDS for MySQL 8.4** database; no TiDB data is migrated (AWS-15).
 
 | | |
 |---|---|
-| Documented commit | `3353a37` |
-| Based on | `backend-mysql/docs/DEPLOYMENT_AWS.md` §8–10 (TiDB Cloud + EC2), `ROLLBACK_RUNBOOK.md`, `PRODUCTION_CHECKLIST.md`, `deploy/aws/scripts/`, `src/db/rollback.js`, `scripts/migrate-rollback.js` |
+| Documented commit | `8052e44` + RDS fresh-database changes (2026-12-17) |
+| Based on | `backend-mysql/docs/DEPLOYMENT_AWS.md` §4, §8–10 (EC2 + Amazon RDS), `GO_LIVE_PRODUCTION.md`, `ROLLBACK_RUNBOOK.md`, `PRODUCTION_CHECKLIST.md`, `deploy/aws/scripts/`, `src/db/rollback.js`, `scripts/migrate-rollback.js` |
 
 ## 15.1 Release stages
 
 ```mermaid
 flowchart TD
-    A[1. Merge approved PR to main<br/>CI green] --> B[2. Production DB read-only checks<br/>TIDB-PRODUCTION.md §4]
-    B --> C{Migration 20261207000001<br/>applied?}
-    C -- no --> D[3. Backup confirmed → apply migration<br/>as migration account]
-    C -- yes --> E
-    D --> E[4. Build EC2 + nginx + TLS<br/>direct production, no staging]
-    E --> F[5. Deploy API on EC2<br/>zero-traffic validation on api domain]
-    F --> G[6. TiDB access for EC2<br/>keep Render access]
-    G --> H[7. Rebuild Netlify site with new VITE_API_URL]
-    H --> I[8. Monitor; Render kept as warm fallback]
+    A[1. Merge approved PRs to main<br/>CI green on MySQL 8.0 and 8.4] --> B[2. AWS resources: VPC, sg-rds,<br/>RDS MySQL 8.4, EC2, secrets]
+    B --> C[3. db-users.sql as RDS master<br/>passwords into Secrets Manager]
+    C --> D[4. setup-server.sh: nginx, TLS,<br/>checksum-verified RDS CA bundle]
+    D --> E[5. Snapshot of the empty instance →<br/>run-migrations.sh apply: initialise<br/>→ app-grants.sql]
+    E --> F[6. Deploy API on EC2<br/>first super_admin, zero-traffic validation]
+    F --> H[7. Rebuild Netlify site with new VITE_API_URL]
+    H --> I[8. Monitor; Render kept as fallback<br/>on its own TiDB test database]
     I --> J[9. After stable period:<br/>update public/_headers + CI URL,<br/>retire Render with approval]
 ```
 
@@ -29,33 +27,38 @@ flowchart TD
 |---|---|---|
 | G1 | `fix/app-level-blockers` reviewed and merged to `main` with owner approval | ✅ PR #8, merge commit `da37269` (2026-12-12) |
 | G2 | `backend-mysql-ci`, `frontend-ci`, `secret-scan` green on the release commit | Actions links |
-| G3 | Production DB checks run read-only (`TIDB-PRODUCTION.md` §4.1–4.4): version, nullability, CHECK and FK status, orphans | Recorded results |
-| G4 | Backup or restore point confirmed in TiDB Cloud | Screenshot or record |
-| G5 | Application account uses the table-level grants in `deploy/aws/sql/app-grants.sql` (page 6) | Owner sign-off; `SHOW GRANTS` output |
+| G3 | RDS created as specified (private, encrypted, backups + point-in-time restore, `require_secure_transport=1`); `db-users.sql` run | RDS console record; `SHOW GRANTS` output |
+| G4 | RDS backup retention and point-in-time restore recorded; manual snapshot `pre-init-<sha>` *Available* | Record |
+| G5 | Fresh database initialised (4 applied, none pending); application account has exactly the grants of `deploy/aws/sql/app-grants.sql` | `run-migrations.sh status`; `SHOW GRANTS` output |
 | G6 | AWS decisions (page 14 §14.9, `DEPLOYMENT_AWS.md` §12) made | Decision log |
 | G7 | Zero-traffic validation on the production EC2 instance (`verify-production.sh`), replacing a staging rehearsal (AWS-12 closed) | Script output; see `GO_LIVE_PRODUCTION.md` |
 | G8 | Rollback owner and communication contacts named | On-call list |
 
-## 15.3 Database migration step (only if not yet applied)
+## 15.3 Fresh database initialisation
 
-As of the read-only check on 2026-12-07 recorded in `TIDB-PRODUCTION.md`, production had **not** applied `20261207000001`. `email`/`message` were nullable, the audit indexes were missing, and there were 0 NULL or blank values. The current state is unknown.
+The RDS database starts empty. There is no TiDB data to move and no separate seed command:
+the 4 migrations create every table, and migration `20261205000002_reference_data` inserts the
+6 businesses, 4 enquiry statuses, 3 roles, 8 permissions and 12 role-permission links.
 
-On the EC2 instance (prepared script; credentials are typed at hidden prompts or read from
-Secrets Manager, and never stored):
+On the EC2 instance (credentials typed at hidden prompts or read from Secrets Manager, never
+stored):
 
 ```bash
-sudo deploy/aws/scripts/run-migrations.sh status /opt/fa-api/releases/<sha>
-sudo deploy/aws/scripts/run-migrations.sh apply  /opt/fa-api/releases/<sha>   # only after G3 and G4
-# apply asks: backup confirmed? (yes) and the database name; then shows the status again: expect 4 applied, 0 pending
+sudo deploy/aws/scripts/run-migrations.sh status /opt/fa-api/releases/<sha>   # expect: No Completed Migration files Found. / 4 pending
+sudo deploy/aws/scripts/run-migrations.sh apply  /opt/fa-api/releases/<sha>   # after the manual snapshot (G4)
+# apply asks you to type "initialise", confirm the RDS snapshot (yes) and type the database name;
+# then shows the status again: expect 4 applied, 0 pending
 ```
 
-The migration is idempotent and refuses to run if NULL values exist. It runs one DDL statement at a time.
+Then, as the RDS master, `deploy/aws/sql/app-grants.sql`; then the first super-admin with
+`sudo /opt/fa-api/bin/fa-api-run npm run admin:create` (the named super-admin types the password
+at hidden prompts). Rehearsed end to end on MySQL 8.4.13 with TLS required (2026-12-17).
 
 ## 15.4 Cutover (Render → EC2)
 
 | Step | Action | Verify |
 |---|---|---|
-| C1 | EC2 API live on `https://<api-domain>`, connected to TiDB | `PRODUCTION_CHECKLIST.md` sections C–E; page 14 §14.7 |
+| C1 | EC2 API live on `https://<api-domain>`, connected to RDS | `PRODUCTION_CHECKLIST.md` sections C–E; page 14 §14.7 |
 | C2 | Confirm the EC2 `CORS_PUBLIC_ORIGINS` contains the Netlify origin | Browser enquiry from a test build |
 | C3 | Netlify: set `VITE_API_URL=https://<api-domain>` and trigger a build | Build log; `dist/_headers` `connect-src` now includes `<api-domain>` (added by `apiCsp.js`) |
 | C4 | Publish; record the time | Site loads; CSP has no violations in the browser console |
@@ -63,13 +66,13 @@ The migration is idempotent and refuses to run if NULL values exist. It runs one
 | C6 | Watch logs and `/health` for an agreed period | No `fatal` or `unhandled error`; 429 rate normal |
 | C7 | Follow-up commit: add `<api-domain>` to `connect-src` in `public/_headers`, change the `frontend-ci` build URL, remove the Render origin once Render is retired | CI green (`cmp` passes again) |
 
-Admin users will need to log in again after the switch; sessions are cookie-bound to the API host.
+Admins log in to the new API with the accounts created on RDS (the TiDB admin accounts are not carried over); sessions are cookie-bound to the API host.
 
 ## 15.5 Rollback plans
 
 ### R1 – Frontend rollback (fastest)
 
-If enquiries fail after C4: in Netlify, **publish the previous deploy** (built with the Render URL) or rebuild with `VITE_API_URL=https://advisor-group-mysql-api.onrender.com`. Render keeps serving the same TiDB database, so no data is lost. This works only while Render is kept running and allowed to reach TiDB. **Do not disable Render until the AWS deployment is accepted.**
+If enquiries fail after C4: in Netlify, **publish the previous deploy** (built with the Render URL) or rebuild with `VITE_API_URL=https://advisor-group-mysql-api.onrender.com`. Render uses its **TiDB test database, not RDS**: enquiries already received by AWS stay in RDS, and enquiries sent to Render after the rollback must be exported from TiDB and re-entered in RDS before the next attempt. This works only while Render is kept running. **Do not disable Render until the AWS deployment is accepted.**
 
 ### R2 – API release rollback on EC2
 
@@ -89,8 +92,9 @@ Full procedure: `backend-mysql/docs/ROLLBACK_RUNBOOK.md`.
 
 | Situation | Action |
 |---|---|
-| Migration failed part-way | DDL is not transactional: inspect `migrate:status` and the schema; **fix forward** with a corrected migration |
-| Data damaged | Restore from TiDB Cloud backup into a **new** cluster or database, verify, then repoint `DB_HOST`. Export enquiries received after the restore point first (`GET /enquiries/export?from=…`) |
+| First initialisation failed | No traffic yet: restore the `pre-init-<sha>` snapshot (or recreate the empty database), fix the cause, run `apply` again |
+| Later migration failed part-way | DDL is not transactional: inspect `migrate:status` and the schema; **fix forward** with a corrected migration |
+| Data damaged | RDS point-in-time restore or snapshot restore into a **new** instance, verify, then repoint `DB_HOST`. Export enquiries received after the restore point first (`GET /enquiries/export?from=…`) |
 | Last resort | `npm run migrate:rollback -- --confirm-production-rollback=<DB_NAME>` (guarded; see below), owner decision, after a fresh backup |
 
 Policy: **never roll back a migration in production as a routine step.**
@@ -111,7 +115,7 @@ Policy: **never roll back a migration in production as a routine step.**
 
 | Symptom | First checks |
 |---|---|
-| `/health` 503 | TiDB Cloud status; IP access list or private endpoint; `DB_HOST`; journal `health check: database unavailable` |
+| `/health` 503 | RDS status and events; `sg-rds` allows 3306 from `sg-fa-api`; `DB_HOST` is the endpoint name; `DB_SSL_CA` readable; journal `health check: database unavailable` |
 | 502 from nginx | `systemctl status fa-api`; journal `startup failed` / `unexpected process error`; `systemctl reset-failed fa-api` after fixing |
 | Service will not start | Journal lists invalid variable **names** |
 | Many 429 | `TRUST_PROXY` vs the nginx `X-Forwarded-For` line |

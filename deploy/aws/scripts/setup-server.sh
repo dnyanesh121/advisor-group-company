@@ -6,6 +6,8 @@
 # does NOT start the API (that needs /etc/fa-api/secrets.env and a release: see README.md).
 # Prerequisites: DNS A/AAAA record of <api-domain> already points at this instance's Elastic IP,
 # and the security group allows TCP 80 and 443 (needed for the Let's Encrypt HTTP challenge).
+# It also installs the reviewed Amazon RDS CA bundle (deploy/aws/rds) for DB_SSL_CA, after
+# checking its SHA-256: the database connection verifies the RDS certificate against it.
 set -euo pipefail
 die() { echo "ERROR: $*" >&2; exit 2; }
 [[ $EUID -eq 0 ]] || die "run with sudo"
@@ -41,6 +43,13 @@ install -d -o root -g root -m 0755 /var/www/certbot
 install -d -o syslog -g adm -m 0750 /var/log/fa-api
 for f in fa-api-run healthcheck.sh verify-production.sh; do install -o root -g root -m 0755 "$here/scripts/$f" /opt/fa-api/bin/; done
 [[ -f /etc/fa-api/config.env ]] || install -o root -g root -m 0644 "$here/env/config.env.example" /etc/fa-api/config.env
+
+echo "== Amazon RDS CA bundle (reviewed copy from the repository, checksum verified)"
+(cd "$here/rds" && sha256sum -c --quiet global-bundle.pem.sha256) || die "deploy/aws/rds/global-bundle.pem does not match its checksum"
+# Not under /etc/fa-api: that directory is 0750 root, and the app opens DB_SSL_CA as user
+# fa-api. /opt/fa-api/ca is root-owned and world-readable (public certificates only).
+install -d -o root -g root -m 0755 /opt/fa-api/ca
+install -o root -g root -m 0644 "$here/rds/global-bundle.pem" /opt/fa-api/ca/rds-ca-bundle.pem
 
 echo "== systemd unit (installed, enabled, not started)"
 install -o root -g root -m 0644 "$here/systemd/fa-api.service" /etc/systemd/system/fa-api.service
@@ -82,7 +91,7 @@ certbot renew --dry-run
 
 echo
 echo "Server prepared. Next (see deploy/aws/README.md):"
-echo "  1. edit /etc/fa-api/config.env (DB_HOST, CORS_PUBLIC_ORIGINS)"
+echo "  1. edit /etc/fa-api/config.env (DB_HOST = the RDS endpoint name, CORS_PUBLIC_ORIGINS)"
 echo "  2. create /etc/fa-api/secrets.env (render-secrets.sh or by hand, root 0600)"
-echo "  3. allow this instance in TiDB Cloud (IP access list with the Elastic IP, or PrivateLink)"
-echo "  4. deploy a release: deploy-release.sh <sha> <tarball>"
+echo "  3. check the database path: RDS security group allows 3306 from this instance's group"
+echo "  4. deploy a release: deploy-release.sh <sha> <tarball> (a fresh database: GO_LIVE_PRODUCTION.md phase E)"
