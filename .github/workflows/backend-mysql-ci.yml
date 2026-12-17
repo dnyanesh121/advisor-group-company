@@ -19,6 +19,15 @@ permissions:
 
 jobs:
   test:
+    # One job per MySQL version. 8.0 is the version tested so far; 8.4 LTS is the
+    # candidate for Amazon RDS. The workflow run succeeds only when every version
+    # passes, so the backend-release gate ("a successful backend-mysql-ci run for
+    # this commit") covers both.
+    name: test (MySQL ${{ matrix.mysql }})
+    strategy:
+      fail-fast: false
+      matrix:
+        mysql: ['8.0', '8.4']
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -29,7 +38,7 @@ jobs:
       DB_HOST: 127.0.0.1
       DB_PORT: '3306'
       DB_USER: fa_test
-      # DB_PASSWORD is generated and masked by the "Start disposable MySQL 8" step.
+      # DB_PASSWORD is generated and masked by the "Start disposable MySQL" step.
       DB_NAME: fa_test
       DB_SSL: 'false'
       DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true'
@@ -42,8 +51,10 @@ jobs:
       # - the root password is random inside the container and never leaves it;
       # - values reach docker by variable name only (no value on any command line);
       # - container output is discarded with --log-driver none.
-      - name: Start disposable MySQL 8 (masked credentials, container output discarded)
+      - name: Start disposable MySQL ${{ matrix.mysql }} (masked credentials, container output discarded)
         working-directory: .
+        env:
+          MYSQL_IMAGE: mysql:${{ matrix.mysql }}
         run: |
           set +x
           db_password="$(openssl rand -hex 24)"
@@ -58,12 +69,13 @@ jobs:
             --env MYSQL_USER=fa_test \
             --health-cmd "mysqladmin ping -h 127.0.0.1 --silent" \
             --health-interval 5s --health-timeout 5s --health-retries 30 \
-            mysql:8.0 > /dev/null
+            "${MYSQL_IMAGE}" > /dev/null
           unset db_password
           for _ in $(seq 1 60); do
             status="$(docker inspect --format '{{.State.Health.Status}}' fa-mysql-ci)"
             if [ "$status" = "healthy" ]; then
               echo "MySQL $(docker inspect --format '{{.Config.Image}}' fa-mysql-ci) is healthy"
+              docker exec fa-mysql-ci mysqld --version
               exit 0
             fi
             if [ "$status" = "unhealthy" ]; then break; fi
