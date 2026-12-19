@@ -1,6 +1,6 @@
 'use strict';
 
-const { BUSINESS_TIME_ZONE, IST_OFFSET, isDateOnly, startOfIstDay, dateRangePredicates } = require('../../src/lib/dateRange');
+const { BUSINESS_TIME_ZONE, IST_OFFSET, isDateOnly, startOfIstDay, dateRangePredicates, isOrderedRange } = require('../../src/lib/dateRange');
 
 const iso = (d) => d.toISOString();
 
@@ -56,5 +56,37 @@ describe('date-range filters (IST date-only days, exact timestamps)', () => {
     const mixed = dateRangePredicates('c', { from: '2027-03-14', to: '2027-03-14T12:00:00Z' });
     expect(mixed.conditions).toEqual(['c >= ?', 'c <= ?']);
     expect(mixed.params.map(iso)).toEqual(['2027-03-13T18:30:00.000Z', '2027-03-14T12:00:00.000Z']);
+  });
+});
+
+describe('isOrderedRange (finding B10: a reversed range is refused, not an empty result)', () => {
+  test('missing bounds are always fine', () => {
+    expect(isOrderedRange({})).toBe(true);
+    expect(isOrderedRange()).toBe(true);
+    expect(isOrderedRange({ from: '2027-03-15' })).toBe(true);
+    expect(isOrderedRange({ to: '2027-03-14' })).toBe(true);
+  });
+
+  test('date-only bounds: equal days are a valid one-day range; from after to is not', () => {
+    expect(isOrderedRange({ from: '2027-03-14', to: '2027-03-14' })).toBe(true);
+    expect(isOrderedRange({ from: '2027-03-13', to: '2027-03-14' })).toBe(true);
+    expect(isOrderedRange({ from: '2027-03-15', to: '2027-03-14' })).toBe(false);
+    expect(isOrderedRange({ from: '2028-01-01', to: '2027-12-31' })).toBe(false);
+  });
+
+  test('timestamps: inclusive, so the same instant is valid and one millisecond earlier is not', () => {
+    expect(isOrderedRange({ from: '2027-03-14T12:00:00Z', to: '2027-03-14T12:00:00Z' })).toBe(true);
+    expect(isOrderedRange({ from: '2027-03-14T12:00:00.001Z', to: '2027-03-14T12:00:00Z' })).toBe(false);
+    // Offsets are compared as instants: 17:30+05:30 is 12:00Z.
+    expect(isOrderedRange({ from: '2027-03-14T17:30:00+05:30', to: '2027-03-14T12:00:00Z' })).toBe(true);
+    expect(isOrderedRange({ from: '2027-03-14T17:30:00.001+05:30', to: '2027-03-14T12:00:00Z' })).toBe(false);
+  });
+
+  test('mixed: a date-only `to` covers its whole IST day', () => {
+    expect(isOrderedRange({ from: '2027-03-14T23:59:59.999+05:30', to: '2027-03-14' })).toBe(true);
+    expect(isOrderedRange({ from: '2027-03-15T00:00:00+05:30', to: '2027-03-14' })).toBe(false);
+    // A date-only `from` starts at 00:00 IST (18:30Z the day before).
+    expect(isOrderedRange({ from: '2027-03-14', to: '2027-03-13T18:30:00Z' })).toBe(true);
+    expect(isOrderedRange({ from: '2027-03-14', to: '2027-03-13T18:29:59.999Z' })).toBe(false);
   });
 });

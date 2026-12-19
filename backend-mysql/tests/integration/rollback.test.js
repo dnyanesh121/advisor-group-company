@@ -48,9 +48,10 @@ function run(args, extraEnv = {}, { cwd = ROOT } = {}) {
 }
 
 /** A valid production configuration that points at a port where nothing listens. */
+// DB_HOST is a name, not an IP address: with DB_SSL=true an IP is refused by the config (B11).
 const PRODUCTION_ENV = {
   NODE_ENV: 'production',
-  DB_HOST: '127.0.0.1',
+  DB_HOST: 'localhost',
   DB_PORT: '1',
   DB_USER: 'not_used',
   DB_PASSWORD: 'not-used-placeholder',
@@ -200,7 +201,8 @@ describe('H1: missing NODE_ENV and protected targets (command level, refused bef
   // Run the script from an empty folder, so no local .env file can supply NODE_ENV.
   const EMPTY_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fa-rollback-'));
   // Port 1: nothing listens. Reaching the database would fail with exit 1, not 2.
-  const LOCAL_CLOSED = { DB_HOST: '127.0.0.1', DB_PORT: '1', DB_NAME: 'fa_target', DB_SSL: 'false' };
+  // "localhost" (a loopback name): several cases add DB_SSL=true, which refuses an IP DB_HOST (B11).
+  const LOCAL_CLOSED = { DB_HOST: 'localhost', DB_PORT: '1', DB_NAME: 'fa_target', DB_SSL: 'false' };
   const hasLocalDotEnv = fs.existsSync(path.join(ROOT, '.env'));
 
   afterAll(() => fs.rmSync(EMPTY_DIR, { recursive: true, force: true }));
@@ -240,7 +242,7 @@ describe('H1: missing NODE_ENV and protected targets (command level, refused bef
     const lines = out.trim().split('\n');
     expect(lines.at(-1)).toMatch(/^Rollback failed: [A-Z_]+$/);
     for (const line of lines) expect(line).toMatch(/^(knex warning: [A-Za-z ]+|Rollback failed: [A-Z_]+)$/);
-    expect(out).not.toMatch(/placeholder-pw|127\.0\.0\.1|\bat /);
+    expect(out).not.toMatch(/placeholder-pw|localhost|127\.0\.0\.1|\bat /);
   });
 
   test('script: a setup error (missing CA file) is reported by code only', async () => {

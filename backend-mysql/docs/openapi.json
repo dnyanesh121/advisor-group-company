@@ -3,7 +3,7 @@
   "info": {
     "title": "First Advisor Group API (backend-mysql)",
     "version": "0.4.0",
-    "description": "Node.js 22 + Express 5 + MySQL 8 replacement for the legacy MongoDB backend. API only (C2). Public enquiry submission keeps the legacy `POST /api/contact` contract used by both website forms. Admin API under `/api/v1/admin` uses a session cookie plus `X-CSRF-Token` on non-GET requests. Field limits are final (AS1): name 100, subject 150 and message 2000 characters, counted in Unicode code points."
+    "description": "Node.js 22 + Express 5 + MySQL 8 replacement for the legacy MongoDB backend. API only (C2). Public enquiry submission keeps the legacy `POST /api/contact` contract used by both website forms. Admin API under `/api/v1/admin` uses a session cookie plus `X-CSRF-Token` on non-GET requests. Field limits are final (AS1): name 100, subject 150 and message 2000 characters, counted in Unicode code points. Every response under `/api/v1/admin` (data and errors) is sent with `Cache-Control: no-store` and `Pragma: no-cache`. When the database does not answer within 8 seconds a request ends with 503 `DB_UNAVAILABLE` and changes nothing; an identical enquiry resubmitted within 10 minutes returns the first enquiry's id (201) and is not stored again."
   },
   "servers": [
     {
@@ -163,6 +163,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       },
@@ -272,6 +275,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       },
@@ -357,6 +363,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -406,6 +415,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -443,6 +455,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "parameters": [
@@ -485,6 +500,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "parameters": [
@@ -530,6 +548,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "parameters": [
@@ -618,6 +639,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `enquiries.read`.",
@@ -701,6 +725,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Rate limit: 10 exports / hour / user. Permission: `enquiries.export`.",
@@ -780,6 +807,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `enquiries.read`.",
@@ -842,6 +872,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `enquiries.update (status, assignee), enquiries.classify (business)`.",
@@ -928,6 +961,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `enquiries.delete`.",
@@ -995,6 +1031,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `enquiries.read`.",
@@ -1054,6 +1093,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `enquiries.update`.",
@@ -1154,6 +1196,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Creates a new outbox row (`manual_retry`) and audits `sms.retry_requested`. Permission: `enquiries.update`.",
@@ -1234,6 +1279,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `enquiries.update`.",
@@ -1298,6 +1346,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `users.manage`."
@@ -1352,6 +1403,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `users.manage`.",
@@ -1459,6 +1513,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `users.manage`.",
@@ -1521,6 +1578,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `users.manage`.",
@@ -1613,6 +1673,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `users.manage`.",
@@ -1680,6 +1743,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `users.manage`.",
@@ -1764,6 +1830,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       },
@@ -1817,6 +1886,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `businesses.manage`.",
@@ -1911,6 +1983,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `businesses.manage`.",
@@ -1989,6 +2064,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "description": "Permission: `audit.read`.",
@@ -2109,7 +2187,7 @@
       "from": {
         "name": "from",
         "in": "query",
-        "description": "Audit logs created at or after this instant: an ISO 8601 timestamp with `Z` or an offset. A date only (`YYYY-MM-DD`) means 00:00 UTC on that date.",
+        "description": "Audit logs created at or after this instant: an ISO 8601 timestamp with `Z` or an offset. A date only (`YYYY-MM-DD`) means 00:00 UTC on that date. Must not be after `to` (a reversed range is a 400).",
         "schema": {
           "type": "string",
           "format": "date-time"
@@ -2127,7 +2205,7 @@
       "enquiryFrom": {
         "name": "from",
         "in": "query",
-        "description": "Enquiries created at or after this point. A date only (`YYYY-MM-DD`) is a calendar day in India Standard Time (Asia/Kolkata, UTC+05:30): from 00:00 IST that day. A full ISO 8601 timestamp needs `Z` or an offset (for example `2026-12-09T09:30:00+05:30`) and is used exactly (inclusive).",
+        "description": "Enquiries created at or after this point. A date only (`YYYY-MM-DD`) is a calendar day in India Standard Time (Asia/Kolkata, UTC+05:30): from 00:00 IST that day. A full ISO 8601 timestamp needs `Z` or an offset (for example `2026-12-09T09:30:00+05:30`) and is used exactly (inclusive). Must not be after the end of `to` (a reversed range is a 400 naming `from`).",
         "schema": {
           "oneOf": [
             {
@@ -2630,6 +2708,16 @@
       },
       "ServerError": {
         "description": "Generic error; never internal details",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "Database unavailable or too slow (8 s deadline): code `DB_UNAVAILABLE`, nothing was saved or changed; safe to retry.",
         "content": {
           "application/json": {
             "schema": {

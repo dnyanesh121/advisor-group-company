@@ -349,7 +349,9 @@ describe('request handling (§4.3, §4.8, §4.9)', () => {
       return conn;
     };
     const before = await count('enquiries');
-    const res = await h.request(h.makeApp(failing, { sms: h.makeSms(pool) })).post('/api/contact').send(F1());
+    // A message no earlier test sent: an identical recent enquiry would be returned by the
+    // duplicate check (B4) without reaching the INSERTs this test makes fail.
+    const res = await h.request(h.makeApp(failing, { sms: h.makeSms(pool) })).post('/api/contact').send(F1({ message: 'Outbox failure test' }));
     expect(res.status).toBe(500);
     expect(res.body).toMatchObject({ success: false, message: 'Internal server error' });
     expect(res.text).not.toContain('boom');
