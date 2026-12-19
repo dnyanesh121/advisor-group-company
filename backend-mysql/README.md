@@ -177,6 +177,12 @@ npm run test:integration # real MySQL
 npm run test:ci          # everything + 80 % coverage gate
 ```
 
+**Run the tests on Linux or WSL2.** The deployment checks in `tests/unit/deployConfig.test.js` run
+the scripts with `bash` and check their executable bit and their exact LF line endings, so on plain
+Windows they fail (no `bash`, no executable bit on NTFS). Clone inside WSL2 (for example `~/`, not
+`/mnt/c/...`) and run the tests there. `.gitattributes` keeps the deployment files LF on every
+checkout; a clone made before it was added still has CRLF copies until it is cloned again.
+
 Tests never send a real SMS: they inject a fake Fast2SMS transport, the test setup
 removes any `FAST2SMS_API_KEY`, and the real transport refuses to run when
 `NODE_ENV=test`.

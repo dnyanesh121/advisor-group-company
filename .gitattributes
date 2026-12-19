@@ -1,0 +1,34 @@
+# Line endings for files that must stay LF on every checkout, including Windows with
+# core.autocrlf=true. They run on Linux (bash, systemd, nginx, rsyslog, logrotate, GitHub Actions)
+# or are verified byte for byte (the RDS CA bundle against its SHA-256). Git already stores them
+# with LF; these rules only stop a Windows checkout from converting them to CRLF.
+# Executable bits are stored by Git itself (mode 100755) and are not affected by this file.
+
+# Shell scripts and extension-less executables
+*.sh                            text eol=lf
+deploy/aws/scripts/fa-api-run   text eol=lf
+
+# Certificates and checksums (compared byte for byte)
+*.pem                           text eol=lf
+*.sha256                        text eol=lf
+
+# GitHub configuration and workflows
+.github/**/*.yml                text eol=lf
+.github/CODEOWNERS              text eol=lf
+
+# Deployment configuration copied to the server or uploaded as-is
+deploy/**/*.conf                text eol=lf
+deploy/**/*.service             text eol=lf
+deploy/**/*.example             text eol=lf
+deploy/**/*.sql                 text eol=lf
+deploy/**/*.json                text eol=lf
+deploy/**/*.js                  text eol=lf
+deploy/**/*.mjs                 text eol=lf
+deploy/aws/logrotate/fa-api     text eol=lf
+
+# Website headers and redirects published by Netlify (and turned into the CloudFront policy)
+frontend/public/_headers        text eol=lf
+frontend/public/_redirects      text eol=lf
+
+# Node version file read by Render
+.nvmrc                          text eol=lf
