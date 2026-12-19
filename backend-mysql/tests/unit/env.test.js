@@ -67,6 +67,17 @@ describe('loadEnv', () => {
     expect(loadEnv({ ...base, NODE_ENV: 'production', DB_SSL: 'true', CORS_PUBLIC_ORIGINS: SITE }).DB_SSL).toBe(true);
   });
 
+  test('production DB_HOST must be a host name (no placeholder, URL or spaces); not checked outside production', () => {
+    const prod = { ...base, NODE_ENV: 'production', DB_SSL: 'true', CORS_PUBLIC_ORIGINS: SITE };
+    for (const ok of ['fa-db.abc123.ap-south-1.rds.amazonaws.com', '10.0.1.5', '::1']) {
+      expect(loadEnv({ ...prod, DB_HOST: ok }).DB_HOST).toBe(ok);
+    }
+    for (const bad of ['<rds-endpoint-hostname>', 'mysql://db.example.com', 'db host', 'db.example.com/x']) {
+      expect(() => loadEnv({ ...prod, DB_HOST: bad })).toThrow('DB_HOST');
+    }
+    expect(loadEnv({ ...base, DB_HOST: '<anything>' }).DB_HOST).toBe('<anything>');
+  });
+
   test('public CORS origins: exact origins only; required (https) in production', () => {
     expect(loadEnv(base).CORS_PUBLIC_ORIGINS).toEqual([]);
     expect(loadEnv({ ...base, CORS_PUBLIC_ORIGINS: 'https://a.example, http://localhost:5173' }).CORS_PUBLIC_ORIGINS).toEqual([

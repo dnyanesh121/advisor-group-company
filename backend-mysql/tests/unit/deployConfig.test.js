@@ -54,6 +54,12 @@ describe('deploy/aws configuration', () => {
     expect(env.CORS_ADMIN_ORIGINS).toEqual([]);
   });
 
+  test('config.env + secrets.env with unfilled placeholders are refused (the API cannot start)', () => {
+    expect(() => loadEnv({ ...config, ...secrets })).toThrow(/CORS_PUBLIC_ORIGINS/);
+    expect(() => loadEnv({ ...config, ...secrets })).toThrow(/DB_HOST/);
+    expect(config.CORS_PUBLIC_ORIGINS).not.toMatch(/netlify\.app/);
+  });
+
   test('secrets stay out of config.env; secrets.env holds only the runtime account', () => {
     for (const k of ['DB_USER', 'DB_PASSWORD', 'DB_MIGRATION_USER', 'DB_MIGRATION_PASSWORD', 'FAST2SMS_API_KEY']) {
       expect(config).not.toHaveProperty(k);
@@ -131,6 +137,19 @@ describe('deploy/aws configuration', () => {
     expect(src).not.toMatch(/auth\/login/);
     expect(src).not.toMatch(/--location|\s-L\s/); // never follows a redirect into another request
     expect(src).toContain("expected_csp=\"default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'\"");
+  });
+
+  test('verify-production script: the CORS origin is explicit or comes from --frontend, never a bad value', () => {
+    const { spawnSync } = require('node:child_process');
+    const script = path.join(DEPLOY, 'scripts', 'verify-production.sh');
+    const run = (...args) => spawnSync('bash', [script, ...args], { encoding: 'utf8', timeout: 10000 });
+    for (const bad of [['--origin', 'http://www.example.com'], ['--origin', 'https://www.example.com/path'], ['--frontend', 'ftp://x']]) {
+      const r = run('--api', 'https://api.example.invalid', ...bad);
+      expect([bad.join(' '), r.status]).toEqual([bad.join(' '), 2]);
+    }
+    const src = read('scripts/verify-production.sh');
+    expect(src).toMatch(/^api="" origin="" frontend=""/m); // no silent Netlify default
+    expect(src).toContain('WARN  no --origin or --frontend');
   });
 
   // Regressions found by an end-to-end run of the scripts in a systemd container.

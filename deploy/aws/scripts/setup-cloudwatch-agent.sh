@@ -81,6 +81,23 @@ configure_agent() {
   echo "agent configured from $config and restarted"
 }
 
+# The agent drops privileges in steps (user, then groups), so a process can show $agent_user
+# for a moment before its supplementary groups are set. Re-read the main process (it can also
+# still be replaced) for up to ADM_WAIT_S seconds before deciding; a process that really started
+# without adm never gains it, so a real fault still fails. Sets $pid to the process checked last.
+wait_for_adm_group() {
+  local gid="$1" i
+  for ((i = 0; i <= ${ADM_WAIT_S:-10}; i++)); do
+    pid="$(systemctl show -p MainPID --value "$SERVICE" 2>/dev/null || true)"
+    if [[ "$pid" =~ ^[1-9][0-9]*$ ]] &&
+       grep -qx "$gid" <<<"$(awk '/^Groups:/ { for (i = 2; i <= NF; i++) print $i }' "/proc/$pid/status" 2>/dev/null)"; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
 check() {
   local failed=0 adm_gid pid f ok
   adm_gid="$(getent group adm | cut -d: -f3)"
@@ -103,7 +120,7 @@ check() {
   done
   if [[ $ok -eq 0 ]]; then
     echo "FAIL  $SERVICE is not running as $agent_user (systemctl status $SERVICE)"; failed=1
-  elif grep -qx "$adm_gid" <<<"$(awk '/^Groups:/ { for (i = 2; i <= NF; i++) print $i }' "/proc/$pid/status")"; then
+  elif wait_for_adm_group "$adm_gid"; then
     echo "PASS  running agent (pid $pid) runs as $agent_user with group adm"
   else
     echo "FAIL  running agent (pid $pid) started without group adm: restart it (systemctl restart $SERVICE)"; failed=1

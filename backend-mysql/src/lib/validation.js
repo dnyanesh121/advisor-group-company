@@ -21,15 +21,36 @@ function validationErrorBody(issues, requestId) {
   };
 }
 
+/** Keys that zod's .strict() does not report but that must never reach application code. */
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** Path of the first forbidden own key (at any depth), or null. JSON.parse keeps "__proto__" as an own key. */
+function forbiddenKeyPath(value, path = [], depth = 0) {
+  if (value === null || typeof value !== 'object' || depth > 20) return null;
+  for (const key of Object.keys(value)) {
+    if (FORBIDDEN_KEYS.has(key)) return [...path, key];
+    const inner = forbiddenKeyPath(value[key], [...path, key], depth + 1);
+    if (inner) return inner;
+  }
+  return null;
+}
+
 /**
  * Validates params, query and body with strict zod schemas (unknown fields rejected,
- * preventing mass assignment). Parsed values are placed on req.valid.
+ * preventing mass assignment). Parsed values are placed on req.valid. A "__proto__",
+ * "constructor" or "prototype" key anywhere is an unknown field too: zod's .strict()
+ * silently drops "__proto__", so it is checked here first.
  */
 function validate(schemas) {
   return (req, res, next) => {
     req.valid = req.valid || {};
     for (const part of ['params', 'query', 'body']) {
       if (!schemas[part]) continue;
+      const bad = forbiddenKeyPath(req[part]);
+      if (bad) {
+        const issue = { code: 'unrecognized_keys', path: bad.slice(0, -1), message: UNKNOWN_FIELD_MESSAGE };
+        return res.status(400).json(validationErrorBody([issue], req.id));
+      }
       const result = schemas[part].safeParse(req[part] === undefined ? {} : req[part]);
       if (!result.success) return res.status(400).json(validationErrorBody(result.error.issues, req.id));
       req.valid[part] = result.data;
@@ -59,4 +80,4 @@ const pagination = {
 };
 const isoDate = z.iso.datetime({ offset: true }).or(z.iso.date());
 
-module.exports = { validate, validationErrorBody, UNKNOWN_FIELD_MESSAGE, z, uuid, slug, email, personName, pagination, isoDate };
+module.exports = { forbiddenKeyPath, validate, validationErrorBody, UNKNOWN_FIELD_MESSAGE, z, uuid, slug, email, personName, pagination, isoDate };

@@ -3,7 +3,7 @@
 # arguments, `curl` is fake-site-curl.mjs (the site as CloudFront would serve it, through the
 # real spa-routing function). Run by frontend-ci after the AWS build:
 #
-#   deploy/aws/tests/deploy-frontend.sh frontend/dist-aws      (built with VITE_API_URL=https://api.example.com)
+#   deploy/aws/tests/deploy-frontend.sh frontend/dist-aws      (built with VITE_API_URL=https://api.example.com VITE_SITE_ORIGIN=https://www.example.com)
 set -euo pipefail
 
 dist="$(cd "${1:?usage: deploy-frontend.sh <dist built with VITE_API_URL=https://api.example.com>}" && pwd)"
@@ -45,7 +45,9 @@ mapfile -t calls <"$AWS_LOG"
 [[ "${calls[4]}" == "cloudfront wait invalidation-completed --distribution-id E1ABCDEFGHIJKL --id I2EXAMPLE7ID" ]] && ok "publish: waits for the invalidation" || bad "publish: call 5: ${calls[4]}"
 grep -q '^FAIL' "$work/out" && bad "publish: a smoke check failed" || ok "publish: all smoke checks passed"
 [[ "$(grep -c '^PASS' "$work/out")" -ge 10 ]] && ok "publish: smoke checks ran" || bad "publish: smoke checks missing"
-grep -q '^WARN robots.txt' "$work/out" && ok "publish: warns that robots.txt names another site (E4)" || bad "publish: robots.txt warning missing"
+grep -q '^WARN robots.txt' "$work/out" && bad "publish: robots.txt warning although the build names this site" || ok "publish: robots.txt names this site (no warning)"
+run "${base[@]}" --site https://other.example.com
+((rc == 0)) && grep -q '^WARN robots.txt' "$work/out" && ok "publish: warns when robots.txt names another site" || bad "publish to another site: rc=$rc, robots.txt warning missing"
 
 # 2. CloudFront still serves an older CSP: refused before any upload.
 FAKE_CSP="default-src 'self'; connect-src 'self' https://advisor-group-mysql-api.onrender.com" run "${base[@]}" --site https://www.example.com
@@ -84,6 +86,11 @@ FAKE_EMPTY=1 run "${base[@]}" --site https://www.example.com
 mapfile -t calls <"$AWS_LOG"
 grep -q '^WARN https://www.example.com/ does not answer 200 yet' "$work/out" && [[ "${#calls[@]}" -eq 5 && $rc -eq 1 ]] \
   && ok "first deployment: CSP pre-check skipped, upload done, smoke checks still enforced" || bad "first deployment: rc=$rc calls=${#calls[@]}"
+
+# 8. _headers uploaded and served (no routing function in front): the smoke check must catch it (it used to be a pipe into
+#    grep -q, which could report "absent" when the file was served).
+FAKE_SPA_BROKEN=1 FAKE_HEADERS_PUBLISHED=1 run "${base[@]}" --site https://www.example.com
+[[ $rc -eq 1 ]] && grep -q '^FAIL /_headers file is not published' "$work/out" && ok "published _headers: smoke check fails" || bad "published _headers: rc=$rc"
 
 echo
 ((fails == 0)) || { echo "RESULT: ${fails} check(s) FAILED"; exit 1; }

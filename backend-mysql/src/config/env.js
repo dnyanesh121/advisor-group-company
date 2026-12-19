@@ -70,6 +70,10 @@ const schema = z
     if (env.NODE_ENV === 'production' && env.CORS_PUBLIC_ORIGINS.length === 0) {
       ctx.addIssue({ code: 'custom', path: ['CORS_PUBLIC_ORIGINS'], message: 'Required in production' });
     }
+    // A host name only: catches an unfilled "<rds-endpoint-hostname>" placeholder or a pasted URL.
+    if (env.NODE_ENV === 'production' && !/^[A-Za-z0-9.:-]+$/.test(env.DB_HOST)) {
+      ctx.addIssue({ code: 'custom', path: ['DB_HOST'], message: 'Must be a host name' });
+    }
     if (env.NODE_ENV === 'production' && env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL) {
       ctx.addIssue({ code: 'custom', path: ['DB_ALLOW_PUBLIC_KEY_RETRIEVAL'], message: 'Not allowed in production' });
     }

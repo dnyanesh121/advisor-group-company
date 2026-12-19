@@ -20,9 +20,10 @@ jobs:
   package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Resolve and validate the commit
         id: commit
         env:
@@ -54,7 +55,7 @@ jobs:
             echo "::error::an .env file is in the archive"; exit 1
           fi
           cat "fa-api-${SHA}.tar.gz.sha256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fa-api-${{ steps.commit.outputs.sha }}
           path: |

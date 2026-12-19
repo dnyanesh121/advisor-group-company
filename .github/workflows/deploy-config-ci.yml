@@ -21,7 +21,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: shellcheck (warnings fail the build)
         run: shellcheck -S warning deploy/aws/scripts/*.sh deploy/aws/scripts/fa-api-run deploy/aws/tests/*.sh
       - name: Amazon RDS CA bundle (checksum, and only valid self-signed Amazon RDS root CAs)
@@ -54,6 +56,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: setup-cloudwatch-agent.sh on Ubuntu 24.04 (log access, rotation, negative checks)
         run: deploy/aws/tests/cloudwatch-agent-access.sh

@@ -82,3 +82,33 @@ describe('safeEqual', () => {
     expect(safeEqual('abc', 'abd')).toBe(false);
   });
 });
+
+describe('validate: prototype keys are unknown fields', () => {
+  const { forbiddenKeyPath, validate, z: zod } = require('../../src/lib/validation');
+
+  test('forbiddenKeyPath finds __proto__, constructor and prototype at any depth', () => {
+    expect(forbiddenKeyPath(JSON.parse('{"a":1,"__proto__":{"x":1}}'))).toEqual(['__proto__']);
+    expect(forbiddenKeyPath({ a: { b: [{ constructor: 1 }] } })).toEqual(['a', 'b', '0', 'constructor']);
+    expect(forbiddenKeyPath({ prototype: 1 })).toEqual(['prototype']);
+    expect(forbiddenKeyPath({ a: 1, b: { c: 'constructor' } })).toBeNull();
+    expect(forbiddenKeyPath(null)).toBeNull();
+    expect(forbiddenKeyPath('text')).toBeNull();
+    let deep = { __proto__x: 1 };
+    for (let i = 0; i < 30; i += 1) deep = { n: deep };
+    expect(forbiddenKeyPath(deep)).toBeNull();
+  });
+
+  test('validate answers 400 "Unknown field" without echoing the key', () => {
+    const mw = validate({ body: zod.object({ a: zod.number() }).strict() });
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+    mw({ id: 'r1', body: JSON.parse('{"a":1,"__proto__":{"isAdmin":true}}') }, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({
+      success: false, message: 'Validation failed', errors: [{ field: '(body)', message: 'Unknown field' }], requestId: 'r1',
+    });
+    mw({ id: 'r2', body: { a: 1 } }, res, next);
+    expect(next).toHaveBeenCalled();
+  });
+});

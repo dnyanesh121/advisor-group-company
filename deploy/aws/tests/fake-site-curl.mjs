@@ -7,6 +7,7 @@
 //   - FAKE_CSP overrides the Content-Security-Policy (a policy not yet updated)
 //   - FAKE_SPA_BROKEN=1 skips the routing function (a distribution without it)
 //   - FAKE_EMPTY=1: nothing published yet (every path 403)
+//   - FAKE_HEADERS_PUBLISHED=1: _headers was uploaded by mistake and is served
 // Supports the curl options deploy-frontend.sh uses: -sS --proto --tlsv1.2 --max-time -o -D -w.
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
@@ -40,7 +41,7 @@ const request = { uri: pathname, querystring: {} };
 const uri = process.env.FAKE_SPA_BROKEN === '1' ? pathname : ctx.handler({ request }).uri;
 const rel = uri === '/' ? 'index.html' : uri.slice(1);
 const file = join(process.env.FAKE_SITE_DIR, rel);
-const blocked = rel === '_headers' || rel === '_redirects';
+const blocked = (rel === '_headers' && process.env.FAKE_HEADERS_PUBLISHED !== '1') || rel === '_redirects';
 const found = process.env.FAKE_EMPTY !== '1' && !blocked && existsSync(file) && statSync(file).isFile();
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.xml': 'application/xml' };
