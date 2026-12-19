@@ -1,0 +1,41 @@
+name: ci-gate
+
+# The one check to mark as REQUIRED in the branch protection of main (with the blocking gitleaks
+# job). backend-mysql-ci, frontend-ci and deploy-config-ci only run when their paths change, so
+# requiring them directly would block every pull request that does not touch those paths. This
+# workflow always runs and passes only when every other workflow run for the same commit and event
+# succeeded (.github/scripts/ci-gate.sh). After re-running a failed workflow, re-run ci-gate too.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-gate-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  required:
+    name: required checks passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Self-test of the gate script (stubbed GitHub API)
+        run: .github/scripts/test-ci-gate.sh
+      - name: Wait for every other workflow run of this commit, then require success
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT: ${{ github.event_name }}
+        run: .github/scripts/ci-gate.sh

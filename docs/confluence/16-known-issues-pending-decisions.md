@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Documented commit | `3353a37`; status column updated for the AWS-readiness changes of 2026-12-12 and the Amazon RDS decision of 2026-12-17 |
+| Documented commit | `3353a37`; status column updated for the AWS-readiness changes of 2026-12-12, the Amazon RDS decision of 2026-12-17 and `main` at `45548bb` (2026-12-19) |
 | Sources | Readiness audit findings, `backend-mysql/docs/DEPLOYMENT_AWS.md` §12 (decision register), `backend-mysql/docs/GO_LIVE_PRODUCTION.md`, source inspection |
 
 Legend: **Owner** = who must act or decide. Nothing on this page has been changed in production.
@@ -21,11 +21,11 @@ Legend: **Owner** = who must act or decide. Nothing on this page has been change
 | **A8** | 16 kB public body limit marked "provisional" in the code comments | None known | Confirm as final | Business / development |
 | **A9** | Status transitions are not restricted (terminal statuses can be changed again) | Possible by design; all changes audited | Confirm the intended behaviour | Business owner |
 | **A10** | `listActive()` in `src/modules/businesses/repository.js` is exported but unused | Dead code | Remove in a cleanup | Development |
-| **A11** | 7 oxlint warnings in the frontend | None functional | Clean up | Development |
-| **A12** | 18 moderate-severity `npm audit` findings in backend **development** dependencies (production dependencies: 0 at high level) | Development tooling only | Review on the next dependency update | Development |
+| **A11** | oxlint warnings in the frontend | **Resolved:** 0 warnings on `main` `45548bb` (`npm run lint`) | – | Closed |
+| **A12** | 18 moderate-severity `npm audit` findings in backend **development** dependencies (production dependencies: 0 at high level) | Development tooling only. Still 18 moderate on `45548bb`; production dependencies 0; frontend 0. CI fails on any critical finding (all dependencies) | Weekly Dependabot pull requests (`.github/dependabot.yml`) bring the updates; review on merge | Development |
 | **A13** | No admin web interface | Staff use the API and the PowerShell export script | Product decision | Business owner |
 | **A14** | Business named "Group of Companies" exists in reference data but is not offered in the website drop-down | Enquiries can be classified to it only by staff | Confirm intended | Business owner |
-| **A15** | The FAQ answers on the service pages are "Lorem ipsum" placeholder text (`frontend/src/js/Faqdata.js`) | Visitors see placeholder content | Business supplies the real answers (not invented by development) | Business owner |
+| **A15** | The FAQ answers on the service pages were "Lorem ipsum" placeholder text (`frontend/src/js/Faqdata.js`) | **Resolved:** no placeholder text left in `frontend/src` (see the decision register) | Business owner to review the wording before go-live | Business owner |
 
 ## 16.2 Infrastructure and operations
 
@@ -38,7 +38,7 @@ Legend: **Owner** = who must act or decide. Nothing on this page has been change
 | **I5** | Fresh RDS initialisation: 4 migrations (schema + reference data), `app-grants.sql`, first super-admin. TiDB checks no longer needed (test data, not migrated) | Rehearsed on MySQL 8.4.13 (2026-12-17); not run on AWS | Operator |
 | **I6** | Monitoring and alerting (CloudWatch, external health check) | Not configured | Operator |
 | **I7** | AWS decisions AWS-1 … AWS-13 (page 14) | Open | Owner |
-| **I8** | Branch protection and required status checks on `main` | **Not enabled** (GitHub API, 2026-12-12) | Owner |
+| **I8** | Branch protection and required status checks on `main` | **Not enabled** (no protection and no rulesets, 2026-12-19). Prepared: the always-running `ci-gate` workflow, whose check `required checks passed` waits for every workflow run on the commit, so it can be the one required check despite path filters. Owner to require it together with `gitleaks (current tree, blocking)`, and optionally Code Owner review (`.github/CODEOWNERS`) | Owner |
 | **I9** | Render and Netlify settings (environment variables, build settings) are not version-controlled | Cannot be audited from the repository | Owner |
 | **I10** | Rate limits use in-memory storage: the API must run as exactly one process. Limits reset on restart | Accepted design; revisit if scaling out | Development |
 | **I11** | Single EC2 instance: a release restart gives a few seconds of 502 | Accepted for planned setup | Owner |
@@ -46,6 +46,7 @@ Legend: **Owner** = who must act or decide. Nothing on this page has been change
 | **I13** | gitleaks' default rules do not detect the old `backend/.env` (`MONGO_URI`) in history; a clean scan does not close I4 | Known scanner gap | Owner |
 | **I14** | Least-privilege RDS accounts (`deploy/aws/sql/db-users.sql` + `app-grants.sql`); the RDS master never used by the app (DB-1). The TiDB credentials Render uses are rotated or removed at Render retirement | Prepared; not created | Owner |
 | **I15** | AWS deployment files prepared and rehearsed locally only; never run on a real EC2 instance | Direct production: zero-traffic validation on the production instance before the Netlify switch (`GO_LIVE_PRODUCTION.md`) | Operator |
+| **I16** | Repository security settings: private vulnerability reporting is **off** (`SECURITY.md` asks reporters to use it) and Dependabot alerts are **off**; secret scanning and push protection are on | Owner to enable both in GitHub settings | Owner |
 
 ## 16.3 Documentation inconsistencies
 
@@ -78,4 +79,5 @@ Legend: **Owner** = who must act or decide. Nothing on this page has been change
 | DB-1 | Least-privilege RDS accounts in place; TiDB credentials used by Render retired | Go-live |
 | A15 | Real FAQ content: **done** (all 30 answers written, general information only) | – |
 | A1, A2, A5, A9, A13, A14 | Business decisions above | Before or soon after go-live |
-| Merge | Merge `fix/app-level-blockers` (`3353a37`) into `main` | Before any deployment from `main` |
+| Merge | Merge `fix/app-level-blockers` (`3353a37`) into `main` | **Done** (`main` contains it; the AWS hardening was merged as `45548bb`) |
+| I8 / I16 | Branch protection with the required checks; private vulnerability reporting; Dependabot alerts | Before the AWS cutover |
