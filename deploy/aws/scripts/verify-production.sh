@@ -7,15 +7,15 @@
 # Sends only GET and CORS-preflight OPTIONS requests: nothing is created, no login is
 # attempted, no enquiry is submitted. Safe to run against production at any time.
 #   --api       base URL of the API (required)
-#   --origin    website origin that must be allowed by CORS_PUBLIC_ORIGINS
-#               (default: https://advisor-group-company.netlify.app)
+#   --origin    website origin that must be allowed by CORS_PUBLIC_ORIGINS (default: the origin
+#               of --frontend; without either, the Netlify site, with a WARN line)
 #   --frontend  website URL: checks that its CSP connect-src and its JavaScript bundle name the API
 #   --ip        public IP of the server: checks that requests without the API host name are refused
 #   --no-http   skip the HTTP -> HTTPS redirect check (for hosts that do not listen on port 80)
 # Exit 0 when every check passes, 1 when any check fails, 2 on wrong usage.
 set -euo pipefail
 
-api="" origin="https://advisor-group-company.netlify.app" frontend="" ip="" check_http=1
+api="" origin="" frontend="" ip="" check_http=1
 value() { [[ $# -ge 2 && -n "$2" ]] || { echo "missing value for $1" >&2; exit 2; }; }
 while (($#)); do
   case "$1" in
@@ -31,6 +31,15 @@ done
 [[ "$api" =~ ^https?://[^/]+/?$ ]] || { echo "usage: $0 --api https://<api-domain> [options]" >&2; exit 2; }
 api="${api%/}"
 host="${api#*://}"
+# The CORS origin to test: explicit, else the website being checked, else (legacy) Netlify. After
+# the move to CloudFront a silent Netlify default would test the wrong site, so it is announced.
+if [[ -z "$origin" && -n "$frontend" ]]; then
+  origin="$(sed -E 's#^(https?://[^/]+).*#\1#' <<<"$frontend")"
+elif [[ -z "$origin" ]]; then
+  origin="https://advisor-group-company.netlify.app"
+  echo "WARN  no --origin or --frontend: checking CORS for ${origin} (pass --origin https://<site-domain> after the move to CloudFront)"
+fi
+[[ "$origin" =~ ^https://[^/]+$ ]] || { echo "invalid --origin (or --frontend): ${origin}" >&2; exit 2; }
 foreign="https://verify-production.invalid"
 expected_csp="default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'"
 

@@ -67,6 +67,27 @@ describe('loadEnv', () => {
     expect(loadEnv({ ...base, NODE_ENV: 'production', DB_SSL: 'true', CORS_PUBLIC_ORIGINS: SITE }).DB_SSL).toBe(true);
   });
 
+  test('production DB_HOST: TiDB, RDS, IP and port 4000 accepted; placeholders and whitespace refused', () => {
+    const prod = { ...base, NODE_ENV: 'production', DB_SSL: 'true', CORS_PUBLIC_ORIGINS: SITE };
+    // Existing Render + TiDB Cloud style (TLS, port 4000) and the new AWS RDS style.
+    const tidb = loadEnv({ ...prod, DB_HOST: 'gateway01.ap-southeast-1.prod.aws.tidbcloud.com', DB_PORT: '4000' });
+    expect(tidb).toMatchObject({ DB_HOST: 'gateway01.ap-southeast-1.prod.aws.tidbcloud.com', DB_PORT: 4000, DB_SSL: true });
+    const rds = loadEnv({ ...prod, DB_HOST: 'fa-db.abc123xyz.ap-south-1.rds.amazonaws.com' });
+    expect(rds).toMatchObject({ DB_HOST: 'fa-db.abc123xyz.ap-south-1.rds.amazonaws.com', DB_PORT: 3306 });
+    for (const ok of ['10.0.1.5', '::1', 'db-host']) expect(loadEnv({ ...prod, DB_HOST: ok }).DB_HOST).toBe(ok);
+    // Unusual values that are not placeholders are NOT refused (unchanged behaviour); check:config warns.
+    expect(loadEnv({ ...prod, DB_HOST: 'mysql://db.example.com:4000/fa_db' }).DB_HOST).toBe('mysql://db.example.com:4000/fa_db');
+    for (const bad of ['<rds-endpoint-hostname>', 'https://<site-domain>', 'db host', ' db.example.com', 'db.example.com\t', 'db>x']) {
+      expect(() => loadEnv({ ...prod, DB_HOST: bad })).toThrow('Invalid environment configuration: DB_HOST');
+    }
+    // The error names the variable, never the value.
+    let message = '';
+    try { loadEnv({ ...prod, DB_HOST: '<secret-looking-value>' }); } catch (err) { message = err.message; }
+    expect(message).not.toContain('secret-looking-value');
+    // Outside production the value is not checked (local and CI databases).
+    expect(loadEnv({ ...base, DB_HOST: '<anything>' }).DB_HOST).toBe('<anything>');
+  });
+
   test('public CORS origins: exact origins only; required (https) in production', () => {
     expect(loadEnv(base).CORS_PUBLIC_ORIGINS).toEqual([]);
     expect(loadEnv({ ...base, CORS_PUBLIC_ORIGINS: 'https://a.example, http://localhost:5173' }).CORS_PUBLIC_ORIGINS).toEqual([

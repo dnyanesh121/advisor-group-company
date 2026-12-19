@@ -35,8 +35,10 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -44,6 +46,9 @@ jobs:
       - run: npm ci
       - name: Dependency audit (production dependencies)
         run: npm audit --omit=dev --audit-level=high
+      # Build tools (vite and its plugins) also run in the deploy pipeline: no critical advisory.
+      - name: Dependency audit (all dependencies, critical)
+        run: npm audit --audit-level=critical
       - run: npm run lint
       - run: npm test
       # The public production API URL (not a secret). The build must keep dist/_headers
@@ -54,13 +59,18 @@ jobs:
         run: npm run build
       - name: dist/_headers matches public/_headers for the current API
         run: cmp dist/_headers public/_headers
+      - name: without VITE_SITE_ORIGIN robots.txt and sitemap.xml are unchanged
+        run: cmp dist/robots.txt public/robots.txt && cmp dist/sitemap.xml public/sitemap.xml
       # The same build for S3 + CloudFront with an example AWS API origin: the build step must add
       # it to connect-src, and the CloudFront response headers policy must be generated from it.
       - name: AWS build (example API origin) and CloudFront response headers policy
         env:
           VITE_API_URL: https://api.example.com
+          VITE_SITE_ORIGIN: https://www.example.com
         run: |
           npm run build -- --outDir dist-aws --emptyOutDir
+          grep -qx 'Sitemap: https://www.example.com/sitemap.xml' dist-aws/robots.txt
+          if grep -q 'netlify.app' dist-aws/robots.txt dist-aws/sitemap.xml; then echo '::error::robots.txt or sitemap.xml still names netlify.app'; exit 1; fi
           grep -q "connect-src 'self' https://advisor-group-mysql-api.onrender.com https://api.example.com;" dist-aws/_headers
           npm run --silent cloudfront:headers -- dist-aws/_headers > "$RUNNER_TEMP/policy.json"
           grep -q 'https://api.example.com;' "$RUNNER_TEMP/policy.json"

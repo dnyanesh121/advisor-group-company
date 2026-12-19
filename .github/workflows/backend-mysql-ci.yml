@@ -43,7 +43,9 @@ jobs:
       DB_SSL: 'false'
       DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       # MySQL is started here instead of as a `services:` container because the
       # runner prints service-container output and `docker create -e NAME=value`
       # command lines into the public log. Here:
@@ -83,7 +85,7 @@ jobs:
           done
           echo "::error::MySQL did not become healthy (last status: ${status})"
           exit 1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -91,6 +93,8 @@ jobs:
       - run: npm ci
       - name: Dependency audit (production dependencies)
         run: npm audit --omit=dev --audit-level=high
+      - name: Dependency audit (all dependencies, critical)
+        run: npm audit --audit-level=critical
       - name: Unit, API and MySQL integration tests with coverage gate (80 %)
         run: npm run test:ci
       - name: Remove MySQL container

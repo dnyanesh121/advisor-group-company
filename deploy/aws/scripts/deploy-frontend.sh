@@ -127,7 +127,14 @@ check "/loans is HTML" "$(type_of "${site}/loans" | cut -d';' -f1)" "text/html"
 check "/robots.txt status" "$(status_of "${site}/robots.txt")" "200"
 # /_headers has no "." so the routing function answers it with index.html; the file itself must
 # never be served (it is never uploaded).
-check "/_headers file is not published" "$(curl -sS --proto '=https' --max-time 20 "${site}/_headers" | grep -qi '^[[:space:]]*Content-Security-Policy:' && echo published || echo absent)" "absent"
+# Fetch first, then search: piping curl into grep -q under pipefail can report "absent" when the
+# file IS served (grep exits early, curl gets SIGPIPE), and a failed fetch must not pass either.
+headers_probe() {
+  local body
+  body="$(curl -sS --proto '=https' --tlsv1.2 --max-time 20 "$1")" || { echo "unreachable"; return; }
+  if grep -qi '^[[:space:]]*Content-Security-Policy:' <<<"$body"; then echo published; else echo absent; fi
+}
+check "/_headers file is not published" "$(headers_probe "${site}/_headers")" "absent"
 bundle="$(grep -o 'src="/assets/index-[A-Za-z0-9_-]*\.js"' "$dist/index.html" | head -n 1 | cut -d'"' -f2 || true)"
 if [[ -n "$bundle" ]]; then
   bh="$(fetch_headers "${site}${bundle}")"
@@ -138,7 +145,7 @@ else
 fi
 check "missing asset is not HTML 200" "$(status_of "${site}/assets/missing-$RANDOM.js")" "403"
 sitemap="$(curl -sS --proto '=https' --max-time 20 "${site}/robots.txt" | grep -i '^Sitemap:' | awk '{print $2}' || true)"
-[[ "$sitemap" == "${site}/"* ]] || echo "WARN robots.txt points the sitemap at ${sitemap:-nothing}, not ${site} (decision E4: update frontend/src/config/seo.js, robots.txt, sitemap.xml)"
+[[ "$sitemap" == "${site}/"* ]] || echo "WARN robots.txt points the sitemap at ${sitemap:-nothing}, not ${site} (build with VITE_SITE_ORIGIN=${site}; the deploy workflow sets it from SITE_URL)"
 
 ((fails)) && die "${fails} smoke check(s) failed; roll back by re-running the deploy for the previous commit (ROLLBACK_RUNBOOK.md)"
 echo "published and verified: ${site}"
