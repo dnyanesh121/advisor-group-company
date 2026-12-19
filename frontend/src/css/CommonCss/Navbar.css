@@ -157,10 +157,10 @@ html {
   gap: 0;
 }
 
-/* Show dropdown on hover, click or keyboard focus */
-.navbar__menu .dd:hover .dd-menu,
-.navbar__menu .dd.open .dd-menu,
-.navbar__menu .dd:focus-within .dd-menu {
+/* Shown only when the Navbar state opens it (.open): mouse hover on desktop, click, Enter/Space.
+   No :hover / :focus-within here: after Back/Forward the browser restores focus and hover, which
+   kept the menu open while the state said closed. */
+.navbar__menu .dd.open .dd-menu {
   display: flex;
 }
 

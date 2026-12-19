@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import '../../css/CommonCss/Navbar.css';
 import logo from '../../assets/BannerImg/logonew.png';
 import { BUSINESSES } from '../../js/Site';
 import { NavLink, useLocation } from 'react-router-dom';
+import { CLOSED, navReducer, isLinkActive, isBusinessPath } from './navState';
 
 const links = [
   { label: 'Home', href: '/' },
@@ -14,18 +15,18 @@ const links = [
 ]
 
 export default function Navbar() {
-  const [open, setOpen] = useState(false);
-  const [ddOpen, setDdOpen] = useState(false);
+  const [{ menuOpen: open, ddOpen }, dispatch] = useReducer(navReducer, CLOSED);
   const [, setActive] = useState(null); // sirf hash links (#partners etc.) ke click ke liye
   const [scrolled, setScrolled] = useState(false);
   const ddRef = useRef(null);
-  const { pathname } = useLocation();
+  const ddBtnRef = useRef(null);
+  const toggleRef = useRef(null);
+  const lastPointer = useRef(null); // pointer type of the last press on the dropdown button
+  const { pathname, key: locationKey } = useLocation();
 
   // Active underline URL se decide hoti hai (taaki Insurance page par Home pe red line na aaye)
-  const isBusinessPage = BUSINESSES.some((b) => pathname.startsWith(b.path));
-  const isActive = (href) => {
-  return pathname === href;
-};
+  const isBusinessPage = BUSINESSES.some((b) => isBusinessPath(pathname, b.path));
+  const isActive = (href) => isLinkActive(pathname, href);
 
   // Scroll karte hi navbar ko white background + shadow do
   useEffect(() => {
@@ -35,21 +36,51 @@ export default function Navbar() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  // Close everything when the route changes (link, Back/Forward inside the app).
+  useEffect(() => {
+    dispatch({ type: 'closeAll' });
+  }, [pathname, locationKey]);
+
+  // Back/Forward can restore this page from the browser's back/forward cache with the
+  // menu state of the moment it was left: close everything again.
+  useEffect(() => {
+    const onPageShow = (event) => {
+      if (event.persisted) dispatch({ type: 'closeAll' });
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
+
   // Close dropdown when clicking outside
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (ddRef.current && !ddRef.current.contains(event.target)) {
-        setDdOpen(false);
+        dispatch({ type: 'closeDropdown' });
       }
     };
     document.addEventListener('click', handleClickOutside);
     return () => document.removeEventListener('click', handleClickOutside);
   }, []);
 
-  const closeMenu = () => {
-    setOpen(false);
-    setDdOpen(false);
-  };
+  // Escape closes the dropdown (focus back on its button), otherwise the mobile menu.
+  useEffect(() => {
+    if (!ddOpen && !open) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape') return;
+      if (ddOpen) {
+        const focusWasInside = ddRef.current && ddRef.current.contains(document.activeElement);
+        dispatch({ type: 'closeDropdown' });
+        if (focusWasInside) ddBtnRef.current?.focus();
+      } else {
+        dispatch({ type: 'closeAll' });
+        toggleRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [ddOpen, open]);
+
+  const closeMenu = () => dispatch({ type: 'closeAll' });
 
   return (
     <header className={`navbar ${scrolled || open ? 'is-scrolled' : ''}`}>
@@ -67,12 +98,10 @@ export default function Navbar() {
 
         {/* Mobile Hamburger */}
         <button
+          ref={toggleRef}
           type="button"
           className={`navbar__toggle ${open ? 'is-open' : ''}`}
-          onClick={() => {
-            setOpen((prev) => !prev);
-            setDdOpen(false);
-          }}
+          onClick={() => dispatch({ type: 'toggleMenu' })}
           aria-label="Toggle menu"
           aria-expanded={open}
           aria-controls="navbar-menu"
@@ -104,30 +133,45 @@ export default function Navbar() {
             <li
               ref={ddRef}
               className={`dd ${ddOpen ? 'open' : ''}`}
-              onMouseEnter={() => {
-                if (window.innerWidth > 860) setDdOpen(true);
+              // Hover opens it for a mouse on desktop only (a tap must not open and toggle at once).
+              onPointerEnter={(e) => {
+                if (e.pointerType === 'mouse' && window.innerWidth > 860) dispatch({ type: 'openDropdown' });
               }}
-              onMouseLeave={() => {
-                if (window.innerWidth > 860) setDdOpen(false);
+              onPointerLeave={(e) => {
+                if (e.pointerType === 'mouse' && window.innerWidth > 860) dispatch({ type: 'closeDropdown' });
+              }}
+              // Keyboard: close when focus moves past the last item (Tab) or back out of the menu.
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) dispatch({ type: 'closeDropdown' });
               }}
             >
               <button
+                ref={ddBtnRef}
                 type="button"
                 className={`dd-btn ${isBusinessPage ? 'active' : ''}`}
-                onClick={() => setDdOpen((prev) => !prev)}
-                aria-haspopup="true"
+                onPointerDown={(e) => {
+                  lastPointer.current = e.pointerType;
+                }}
+                onClick={() => {
+                  // Desktop mouse: hovering already opened it, so the click keeps it open.
+                  // Keyboard (Enter/Space, no pointer) and touch toggle it.
+                  const desktopMouse = lastPointer.current === 'mouse' && window.innerWidth > 860;
+                  lastPointer.current = null;
+                  dispatch({ type: desktopMouse ? 'openDropdown' : 'toggleDropdown' });
+                }}
                 aria-expanded={ddOpen}
+                aria-controls="businesses-menu"
               >
                 Our Businesses
                 <span className="dd-arrow">▾</span>
               </button>
 
-              <ul className="dd-menu">
+              <ul id="businesses-menu" className="dd-menu">
                 {BUSINESSES.map((business) => (
                   <li key={business.path}>
                     <a
                       href={business.path}
-                      className={pathname.startsWith(business.path) ? 'active' : ''}
+                      className={isBusinessPath(pathname, business.path) ? 'active' : ''}
                       onClick={closeMenu}
                     >
                       {business.name}
