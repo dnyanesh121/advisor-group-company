@@ -12,7 +12,7 @@
  * Never throws; resolves with an exit code: 0 OK, 1 problem found.
  */
 
-const { loadEnv } = require('../config/env');
+const { loadEnv, isPlainHost } = require('../config/env');
 const { createPool } = require('../config/database');
 
 const yesNo = (v) => (v ? 'set' : 'not set');
@@ -47,6 +47,10 @@ function warnings(env) {
   if (env.PROXY_DIAGNOSTICS) w.push('PROXY_DIAGNOSTICS=true: temporary measurement feature, keep it off in normal operation');
   if (env.NODE_ENV === 'production' && env.HOST !== undefined && env.HOST !== '127.0.0.1' && env.HOST !== '::1') {
     w.push('HOST is not a loopback address: the API is reachable without nginx (keep HOST unset)');
+  }
+  // The value is never printed: a URL could contain a user name or password.
+  if (!isPlainHost(env.DB_HOST)) {
+    w.push('DB_HOST is not a plain host name (for example a URL or a path): the driver expects the host name only, as on its TLS certificate');
   }
   if (env.DB_MIGRATION_USER) w.push('migration credentials are present in this environment: keep them out of the service environment');
   return w;

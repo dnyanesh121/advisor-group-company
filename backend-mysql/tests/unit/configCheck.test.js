@@ -151,4 +151,22 @@ describe('npm run check:config', () => {
       log.mockRestore();
     }
   });
+
+  test('DB_HOST that is not a plain host name: WARN without the value; exit 0 (never blocks)', async () => {
+    const url = 'mysql://app_user_name:Sup3r-secret-value-xyz@db.internal.example:4000/fa_dev';
+    for (const env of [prod, dev]) {
+      const c = capture();
+      const code = await runConfigCheck({ source: { ...env, DB_HOST: url }, argv: [], out: c.out });
+      expect(code).toBe(0);
+      expect(c.text()).toContain('WARN DB_HOST is not a plain host name');
+      for (const secret of [SECRET, 'app_user_name', 'db.internal.example', 'mysql://', 'fa_dev:']) expect(c.text()).not.toContain(secret);
+    }
+  });
+
+  test('plain TiDB and RDS host names give no DB_HOST warning', () => {
+    for (const host of ['gateway01.ap-southeast-1.prod.aws.tidbcloud.com', 'fa-db.abc123xyz.ap-south-1.rds.amazonaws.com', '10.0.1.5']) {
+      const w = warnings(loadEnv({ ...prod, DB_HOST: host, DB_PORT: '4000' }));
+      expect(w.some((l) => l.startsWith('DB_HOST'))).toBe(false);
+    }
+  });
 });

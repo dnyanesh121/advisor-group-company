@@ -21,6 +21,16 @@ function isExactOrigin(value) {
   }
 }
 
+/** True for an unfilled "<...>" placeholder (any "<" or ">") or any whitespace. */
+function hasPlaceholderOrSpace(value) {
+  return /[<>\s]/.test(value);
+}
+
+/** True for a plain host name or IP address (letters, digits, ".", ":" and "-"). */
+function isPlainHost(value) {
+  return /^[A-Za-z0-9.:-]+$/.test(value);
+}
+
 const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -70,9 +80,12 @@ const schema = z
     if (env.NODE_ENV === 'production' && env.CORS_PUBLIC_ORIGINS.length === 0) {
       ctx.addIssue({ code: 'custom', path: ['CORS_PUBLIC_ORIGINS'], message: 'Required in production' });
     }
-    // A host name only: catches an unfilled "<rds-endpoint-hostname>" placeholder or a pasted URL.
-    if (env.NODE_ENV === 'production' && !/^[A-Za-z0-9.:-]+$/.test(env.DB_HOST)) {
-      ctx.addIssue({ code: 'custom', path: ['DB_HOST'], message: 'Must be a host name' });
+    // Refuse only values that can never be a working setting: an unfilled "<...>" placeholder
+    // (deploy/aws/env/config.env.example) or a value with whitespace. Anything else that works
+    // today (TiDB or RDS host names, IP addresses) keeps working; check:config warns about other
+    // unusual values instead of refusing them, so an existing deployment is never stopped.
+    if (env.NODE_ENV === 'production' && hasPlaceholderOrSpace(env.DB_HOST)) {
+      ctx.addIssue({ code: 'custom', path: ['DB_HOST'], message: 'Unfilled placeholder or whitespace' });
     }
     if (env.NODE_ENV === 'production' && env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL) {
       ctx.addIssue({ code: 'custom', path: ['DB_ALLOW_PUBLIC_KEY_RETRIEVAL'], message: 'Not allowed in production' });
@@ -116,4 +129,4 @@ function loadLocalEnvFile(file = '.env', { cwd = process.cwd(), env = process.en
   return true;
 }
 
-module.exports = { loadEnv, loadLocalEnvFile };
+module.exports = { loadEnv, loadLocalEnvFile, isPlainHost, hasPlaceholderOrSpace };
