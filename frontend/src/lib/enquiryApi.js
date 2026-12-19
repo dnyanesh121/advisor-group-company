@@ -10,7 +10,7 @@ import axios from 'axios';
  *     { ok: true,  id }                                   id: the enquiry id, or null
  *     { ok: false, kind, message, fieldErrors }           message: safe to show to visitors
  *   kind: config | validation | rate_limit | forbidden | too_large | unsupported |
- *         server | timeout | network
+ *         server | unavailable | timeout | network
  * - User-facing messages never contain server internals. Nothing about the enquiry
  *   (name, mobile, email, message) is ever logged.
  */
@@ -38,6 +38,9 @@ export const MESSAGES = Object.freeze({
   forbidden: `We couldn't accept your enquiry from this page. Please try again later or call ${HELPLINE}.`,
   tooLarge: 'Your message is too long. Please shorten it and try again.',
   server: `Something went wrong on our side. Please try again later or call ${HELPLINE}.`,
+  // 503: the API answered but its database did not in time (finding B4). Sending the same
+  // enquiry again is safe: the API recognises an identical recent enquiry and never saves it twice.
+  unavailable: `Our system is busy right now and your enquiry was not confirmed. Please try again in a minute or call ${HELPLINE}.`,
   timeout: 'The request took too long. Please check your connection and try again.',
   network: "We couldn't reach our server. Please check your internet connection and try again.",
 });
@@ -95,6 +98,7 @@ function fromResponse(status, data) {
   if (status === 403) return failure('forbidden', MESSAGES.forbidden);
   if (status === 413) return failure('too_large', MESSAGES.tooLarge);
   if (status === 415) return failure('unsupported', MESSAGES.server);
+  if (status === 503) return failure('unavailable', MESSAGES.unavailable);
   return failure('server', MESSAGES.server);
 }
 

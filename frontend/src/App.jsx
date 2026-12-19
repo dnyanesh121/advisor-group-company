@@ -12,11 +12,14 @@ import ContactUs from './pages/ContactUs.jsx';
 import About from './pages/About.jsx';
 import NotFound from './pages/NotFound.jsx';
 import RouteMeta from './components/common/RouteMeta.jsx';
+import SkipLink from './components/common/SkipLink.jsx';
 
 export default function App() {
   return (
     <>
     <RouteMeta />
+    {/* First focusable element on every page (finding B8). */}
+    <SkipLink />
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/insurance" element={<Insurance />} />

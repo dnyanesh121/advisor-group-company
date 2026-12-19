@@ -6,19 +6,20 @@ import ReturnsCalculator from '../components/MutualFund/ReturnsCalculator';
 import FAQ from '../components/common/Faq';
 import { mutualFundFaqs, DISCLAIMER_MF } from '../js/Faqdata';
 import ContactUs from '../components/Contactus';
+import MainContent from '../components/common/MainContent.jsx';
 
 export default function MutualFund() {
   return (
     <>
       <Navbar />
 
-      <div className="frame">
+      <MainContent>
         <MutualHero />
-      </div>
-      <MutualFunds />
-      <ReturnsCalculator />
-      <FAQ faqs={mutualFundFaqs} disclaimer={DISCLAIMER_MF} />
-      <ContactUs defaultInterest="Mutual Funds" />
+        <MutualFunds />
+        <ReturnsCalculator />
+        <FAQ faqs={mutualFundFaqs} disclaimer={DISCLAIMER_MF} />
+        <ContactUs defaultInterest="Mutual Funds" />
+      </MainContent>
       <Footer />
     </>
   );

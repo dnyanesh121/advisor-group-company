@@ -5,19 +5,22 @@ import GetInTouch from "../components/ContactUs/Getintouch";
 import Offices from "../components/ContactUs/Offices";
 import RegulatoryInfo from "../components/ContactUs/RegulatoryInfo";
 import Footer from "../components/common/Footer";
+import MainContent from '../components/common/MainContent.jsx';
 
 export default function ContactUs() {
     return(
         <div>
         <Navbar />
-        <PageHero  
-            title="Contact Us"
-            image={ContactImg}
-            overlayClass="event-overlay"
-        />
-        <GetInTouch />
-        <Offices />
-        <RegulatoryInfo />
+        <MainContent>
+            <PageHero  
+                title="Contact Us"
+                image={ContactImg}
+                overlayClass="event-overlay"
+            />
+            <GetInTouch />
+            <Offices />
+            <RegulatoryInfo />
+        </MainContent>
         <Footer />
         </div>
     )

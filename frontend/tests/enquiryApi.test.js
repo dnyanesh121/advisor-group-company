@@ -55,6 +55,16 @@ test('429, 403, 413, 5xx, timeout and network errors map to safe messages', asyn
   assert.equal((await client(throwing('ERR_NETWORK')).submitEnquiry(BODY)).kind, 'network');
 });
 
+test('503 (database unavailable, B4): its own message, never the server text; other 5xx keep the generic one', async () => {
+  const r = await client(fake(() => ({ status: 503, data: { code: 'DB_UNAVAILABLE', message: 'Service temporarily unavailable. Please try again shortly.' } }))).submitEnquiry(BODY);
+  assert.equal(r.ok, false);
+  assert.equal(r.kind, 'unavailable');
+  assert.equal(r.message, MESSAGES.unavailable);
+  assert.match(MESSAGES.unavailable, /try again/);
+  assert.equal((await client(fake(() => ({ status: 502, data: {} }))).submitEnquiry(BODY)).kind, 'server');
+  assert.equal((await client(fake(() => ({ status: 504, data: {} }))).submitEnquiry(BODY)).kind, 'server');
+});
+
 test('429: the fixed rate-limit message is always shown; the server message is ignored (8.3)', async () => {
   for (const data of [
     { message: '<img src=x onerror=alert(1)>' },
