@@ -102,7 +102,7 @@
   font-size: 15px;
   font-weight: 600;
   color: #fff;
-  background: var(--brand-red, #D73926);
+  background: var(--brand-red-aa, #c42f0c); /* white text at 5.59:1 (B5) */
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
   cursor: pointer;
   transition: filter 0.2s, transform 0.2s;

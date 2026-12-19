@@ -4,6 +4,7 @@ const express = require('express');
 const { validate, z, pagination, isoDate } = require('../../lib/validation');
 const { requirePermission } = require('../../middlewares/session');
 const { listAudit } = require('./repository');
+const { RANGE_ORDER_MESSAGE } = require('../../lib/dateRange');
 
 const query = z
   .object({
@@ -14,7 +15,12 @@ const query = z
     from: isoDate.optional(),
     to: isoDate.optional(),
   })
-  .strict();
+  .strict()
+  // Audit bounds are plain instants (repository: created_at >= from, <= to). Reversed → 400 (B10).
+  .refine((q) => !q.from || !q.to || new Date(q.from).getTime() <= new Date(q.to).getTime(), {
+    message: RANGE_ORDER_MESSAGE,
+    path: ['from'],
+  });
 
 function auditRouter({ pool }) {
   const router = express.Router();

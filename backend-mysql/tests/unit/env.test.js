@@ -67,14 +67,14 @@ describe('loadEnv', () => {
     expect(loadEnv({ ...base, NODE_ENV: 'production', DB_SSL: 'true', CORS_PUBLIC_ORIGINS: SITE }).DB_SSL).toBe(true);
   });
 
-  test('production DB_HOST: TiDB, RDS, IP and port 4000 accepted; placeholders and whitespace refused', () => {
+  test('production DB_HOST: TiDB, RDS and port 4000 accepted; placeholders and whitespace refused', () => {
     const prod = { ...base, NODE_ENV: 'production', DB_SSL: 'true', CORS_PUBLIC_ORIGINS: SITE };
     // Existing Render + TiDB Cloud style (TLS, port 4000) and the new AWS RDS style.
     const tidb = loadEnv({ ...prod, DB_HOST: 'gateway01.ap-southeast-1.prod.aws.tidbcloud.com', DB_PORT: '4000' });
     expect(tidb).toMatchObject({ DB_HOST: 'gateway01.ap-southeast-1.prod.aws.tidbcloud.com', DB_PORT: 4000, DB_SSL: true });
     const rds = loadEnv({ ...prod, DB_HOST: 'fa-db.abc123xyz.ap-south-1.rds.amazonaws.com' });
     expect(rds).toMatchObject({ DB_HOST: 'fa-db.abc123xyz.ap-south-1.rds.amazonaws.com', DB_PORT: 3306 });
-    for (const ok of ['10.0.1.5', '::1', 'db-host']) expect(loadEnv({ ...prod, DB_HOST: ok }).DB_HOST).toBe(ok);
+    expect(loadEnv({ ...prod, DB_HOST: 'db-host' }).DB_HOST).toBe('db-host');
     // Unusual values that are not placeholders are NOT refused (unchanged behaviour); check:config warns.
     expect(loadEnv({ ...prod, DB_HOST: 'mysql://db.example.com:4000/fa_db' }).DB_HOST).toBe('mysql://db.example.com:4000/fa_db');
     for (const bad of ['<rds-endpoint-hostname>', 'https://<site-domain>', 'db host', ' db.example.com', 'db.example.com\t', 'db>x']) {
@@ -86,6 +86,25 @@ describe('loadEnv', () => {
     expect(message).not.toContain('secret-looking-value');
     // Outside production the value is not checked (local and CI databases).
     expect(loadEnv({ ...base, DB_HOST: '<anything>' }).DB_HOST).toBe('<anything>');
+  });
+
+  test('B11: with TLS, an IP-address DB_HOST is refused in every environment (the certificate name could not be verified)', () => {
+    const tls = { ...base, DB_SSL: 'true' };
+    const prod = { ...tls, NODE_ENV: 'production', CORS_PUBLIC_ORIGINS: SITE };
+    for (const ip of ['10.0.1.5', '172.17.0.2', '127.0.0.1', '::1', 'fd00::5']) {
+      for (const env of [prod, tls, { ...tls, NODE_ENV: 'test' }]) {
+        let message = '';
+        try { loadEnv({ ...env, DB_HOST: ip }); } catch (err) { message = err.message; }
+        expect(message).toBe('Invalid environment configuration: DB_HOST');
+        expect(message).not.toContain(ip);
+      }
+    }
+    // DNS names (including names that only contain digits and dots partly) stay accepted with TLS.
+    for (const name of ['localhost', 'db.local', '10-0-1-5.db.internal', 'gateway01.ap-southeast-1.prod.aws.tidbcloud.com']) {
+      expect(loadEnv({ ...prod, DB_HOST: name }).DB_HOST).toBe(name);
+    }
+    // Without TLS (local and CI test databases) an IP address is unchanged.
+    for (const ip of ['127.0.0.1', '::1', '10.0.1.5']) expect(loadEnv({ ...base, DB_HOST: ip }).DB_HOST).toBe(ip);
   });
 
   test('public CORS origins: exact origins only; required (https) in production', () => {

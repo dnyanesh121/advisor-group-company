@@ -30,6 +30,10 @@ function publicRouter({ env, pool, logger, sms }) {
       .post(cors, limiter, jsonOnly(), body, validate({ body: enquiryBody }), async (req, res) => {
         const result = await submitEnquiry(pool, { input: req.valid.body, smsEnabled: sms.enabled, smsSkipReason: sms.skipReason });
         res.status(201).json({ success: true, data: { id: result.publicId, createdAt: result.createdAt } });
+        if (result.duplicate) {
+          logger.info({ reqId: req.id, enquiryId: result.publicId }, 'enquiry resubmitted: identical recent enquiry returned, nothing saved');
+          return;
+        }
         logger.info({ reqId: req.id, enquiryId: result.publicId, assigned: result.businessId !== null }, 'enquiry received');
         if (sms.enabled) sms.dispatchSoon(result.smsId);
       });

@@ -11,6 +11,19 @@ const { businessesRouter } = require('../modules/businesses/routes');
 const { auditRouter } = require('../modules/audit/routes');
 
 /**
+ * Finding B6: every admin response (data, errors, login, 401/403/404/429) carries enquiry data,
+ * user records or session state, so no browser, proxy or CDN may store it. Set first so the
+ * header survives into error responses written by the global error handler.
+ */
+function noStore() {
+  return (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    res.set('Pragma', 'no-cache');
+    next();
+  };
+}
+
+/**
  * /api/v1/admin. Pipeline (design §4.2): origin → JSON-only body → [login] →
  * auth (deny by default) → per-session rate limit → CSRF → temporary-password gate →
  * permission → company scope → handler.
@@ -18,6 +31,7 @@ const { auditRouter } = require('../modules/audit/routes');
 function adminRouter({ env, pool, logger, sms }) {
   const cookieName = env.SESSION_COOKIE_NAME;
   const router = express.Router();
+  router.use(noStore());
   router.use(originCheck(env.CORS_ADMIN_ORIGINS));
   router.use(jsonOnly());
   router.use(express.json({ limit: SECURITY.bodyLimits.admin, strict: true }));
@@ -40,4 +54,4 @@ function adminRouter({ env, pool, logger, sms }) {
   return router;
 }
 
-module.exports = { adminRouter };
+module.exports = { adminRouter, noStore };

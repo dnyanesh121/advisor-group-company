@@ -39,10 +39,12 @@ export default function HeroSlider() {
           <img className="hero__img" src={slide.image} alt="" />
           <div className="hero__fade" />
           <div className="hero__content">
-            <h1>
+            {/* One <h1> per page (finding B7): the page heading is in Home.jsx; each slide's
+                title is a section heading under it. */}
+            <h2 className="hero__title">
               <span className="hero__label">{slide.label}</span>{' '}
               <span className="hero__text">{slide.text}</span>
-            </h1>
+            </h2>
               {/* har slide ka apna button + apna link */}
               <HeroCta
                 text={slide.buttonText}

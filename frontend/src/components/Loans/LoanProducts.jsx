@@ -89,7 +89,15 @@ export default function LoanProducts({ loans = LOANS }) {
           </button>
         )}
 
-        <div className="loans__track" ref={trackRef}>
+        {/* Scrollable region reachable by keyboard (finding B9): Tab focuses it, then the arrow
+            keys scroll it; the label says what the region holds. */}
+        <div
+          className="loans__track"
+          ref={trackRef}
+          tabIndex={0}
+          role="region"
+          aria-label="Loan products"
+        >
           {loans.map(({ id, title, desc, image }) => (
             <article key={id} className="loan-card">
               <img src={image} alt="" className="loan-card__img" />

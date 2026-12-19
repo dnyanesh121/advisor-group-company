@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const net = require('node:net');
 const path = require('node:path');
 const { parseEnv } = require('node:util');
 const { z } = require('zod');
@@ -80,12 +81,22 @@ const schema = z
     if (env.NODE_ENV === 'production' && env.CORS_PUBLIC_ORIGINS.length === 0) {
       ctx.addIssue({ code: 'custom', path: ['CORS_PUBLIC_ORIGINS'], message: 'Required in production' });
     }
-    // Refuse only values that can never be a working setting: an unfilled "<...>" placeholder
-    // (deploy/aws/env/config.env.example) or a value with whitespace. Anything else that works
-    // today (TiDB or RDS host names, IP addresses) keeps working; check:config warns about other
-    // unusual values instead of refusing them, so an existing deployment is never stopped.
+    // Refuse values that can never be a working setting: an unfilled "<...>" placeholder
+    // (deploy/aws/env/config.env.example) or a value with whitespace. TiDB and RDS host names keep
+    // working; check:config warns about other unusual values instead of refusing them.
     if (env.NODE_ENV === 'production' && hasPlaceholderOrSpace(env.DB_HOST)) {
       ctx.addIssue({ code: 'custom', path: ['DB_HOST'], message: 'Unfilled placeholder or whitespace' });
+    }
+    // Finding B11: with an IP address mysql2 sends no server name, so Node checks the certificate
+    // against "localhost" instead of DB_HOST and a certificate for another server can be accepted.
+    // The certificate's name can only be verified for a DNS name, so TLS requires one (every
+    // environment: a test or staging database with TLS gets the same verification as production).
+    if (env.DB_SSL && net.isIP(env.DB_HOST) !== 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DB_HOST'],
+        message: 'With DB_SSL=true, DB_HOST must be the DNS name on the server certificate, not an IP address',
+      });
     }
     if (env.NODE_ENV === 'production' && env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL) {
       ctx.addIssue({ code: 'custom', path: ['DB_ALLOW_PUBLIC_KEY_RETRIEVAL'], message: 'Not allowed in production' });

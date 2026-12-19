@@ -2,6 +2,7 @@
 
 const express = require('express');
 const { validate, z, uuid, slug, pagination, isoDate } = require('../../lib/validation');
+const { isOrderedRange, RANGE_ORDER_MESSAGE } = require('../../lib/dateRange');
 const { requirePermission } = require('../../middlewares/session');
 const { csvExportLimiter } = require('../../middlewares/rateLimiters');
 const { auditContext } = require('../audit/repository');
@@ -22,9 +23,11 @@ const filterFields = {
   q: z.string().trim().min(1).max(100).optional(),
   sort: z.enum(['createdAt:desc', 'createdAt:asc']).default('createdAt:desc'),
 };
-const listQuery = z.object({ ...pagination, ...filterFields }).strict();
+// A reversed range (from after to) is refused with 400 instead of silently matching nothing (B10).
+const orderedRange = [isOrderedRange, { message: RANGE_ORDER_MESSAGE, path: ['from'] }];
+const listQuery = z.object({ ...pagination, ...filterFields }).strict().refine(...orderedRange);
 // Export: the list filters without pagination (§4.12).
-const exportQuery = z.object(filterFields).strict();
+const exportQuery = z.object(filterFields).strict().refine(...orderedRange);
 
 const patchBody = z
   .object({

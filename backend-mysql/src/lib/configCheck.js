@@ -64,8 +64,11 @@ async function checkDatabase(env, { makePool = createPool } = {}) {
     const status = Object.fromEntries(rows.map((r) => [r.Variable_name, r.Value]));
     return { ok: true, tlsVersion: status.Ssl_version || '', tlsCipher: status.Ssl_cipher || '' };
   } catch (err) {
-    // Code only: driver messages can contain the host name or user name.
-    return { ok: false, code: (err && err.code) || 'UNKNOWN' };
+    // Code only: driver messages can contain the host name or user name. A database that is
+    // unreachable or refuses TLS surfaces as DB_UNAVAILABLE (src/lib/db.js); report the driver's
+    // own code (ECONNREFUSED, a certificate error, ...) so the cause stays visible.
+    const cause = err && err.code === 'DB_UNAVAILABLE' && err.cause && err.cause.code;
+    return { ok: false, code: cause || (err && err.code) || 'UNKNOWN' };
   } finally {
     await pool.end().catch(() => {});
   }

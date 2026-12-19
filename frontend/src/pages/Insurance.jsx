@@ -7,20 +7,22 @@ import OurPartners from '../components/OurPartners.jsx';
 import FAQ from '../components/common/Faq.jsx';
 import { DISCLAIMER_INSURANCE, insuranceFaqs } from '../js/Faqdata.js';
 import ContactUs from '../components/Contactus.jsx';
+import MainContent from '../components/common/MainContent.jsx';
 
 export default function Insurance() {
   return (
     <>
       <Navbar />
       {/* <HeroSlider /> */}
-      <main className="insurance-page">
-       <InsuranceHero />
-
-        <InsuranceProducts />
-      </main>
-      <OurPartners />
-      <FAQ faqs={insuranceFaqs} disclaimer={DISCLAIMER_INSURANCE} />
-      <ContactUs defaultInterest="Insurance" />
+      <MainContent>
+        <div className="insurance-page">
+          <InsuranceHero />
+          <InsuranceProducts />
+        </div>
+        <OurPartners />
+        <FAQ faqs={insuranceFaqs} disclaimer={DISCLAIMER_INSURANCE} />
+        <ContactUs defaultInterest="Insurance" />
+      </MainContent>
       <Footer />
     </>
   );

@@ -28,7 +28,7 @@
 | `LOG_LEVEL` | No | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` | `info` | No | `info` recommended |
 | `TRUST_PROXY` | No | integer 0–10 (proxy hops) | `0` | No | Must equal the real hop count (planned AWS: `1`). Do not change on Render without measurement |
 | `PROXY_DIAGNOSTICS` | No | `true` \| `false` | `false` | No | Keep `false` (temporary feature) |
-| `DB_HOST` | **Yes** | non-empty | – | Sensitive | Host name only, no URL. AWS: the Amazon RDS endpoint name exactly (verified against the certificate; no IP or CNAME). Render today: TiDB Cloud endpoint. Startup fails on an unfilled `<...>` placeholder or whitespace (rule 7) |
+| `DB_HOST` | **Yes** | non-empty | – | Sensitive | Host name only, no URL. AWS: the Amazon RDS endpoint name exactly (verified against the certificate; no IP or CNAME). Render today: TiDB Cloud endpoint. Startup fails on an unfilled `<...>` placeholder or whitespace (rule 7), and on an IP address when `DB_SSL=true` (certificate name cannot be verified, B11) |
 | `DB_PORT` | No | 1–65535 | `3306` | No | AWS (RDS): `3306`. Render today (TiDB Cloud): `4000` |
 | `DB_USER` | **Yes** | non-empty | – | Sensitive | Least-privilege application account |
 | `DB_PASSWORD` | **Yes** | non-empty | – | **Secret** | Platform secret store only |

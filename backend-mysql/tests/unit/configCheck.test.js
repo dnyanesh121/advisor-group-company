@@ -135,6 +135,16 @@ describe('npm run check:config', () => {
     expect(await checkDatabase(loadEnv(dev), { makePool: nullErr })).toEqual({ ok: false, code: 'UNKNOWN' });
   });
 
+  test('a DB_UNAVAILABLE error (database deadline wrapper) is reported by its driver cause code', async () => {
+    const { databaseUnavailable } = require('../../src/lib/db');
+    const wrapped = (code) => () => ({
+      query: async () => { throw databaseUnavailable(Object.assign(new Error('x'), code ? { code } : {})); },
+      end: async () => {},
+    });
+    expect(await checkDatabase(loadEnv(dev), { makePool: wrapped('HANDSHAKE_SSL_ERROR') })).toEqual({ ok: false, code: 'HANDSHAKE_SSL_ERROR' });
+    expect(await checkDatabase(loadEnv(dev), { makePool: wrapped(undefined) })).toEqual({ ok: false, code: 'DB_UNAVAILABLE' });
+  });
+
   test('default pool factory: an unreachable database is reported by code', async () => {
     const env = loadEnv({ ...dev, DB_HOST: '127.0.0.1', DB_PORT: '1' });
     const r = await checkDatabase(env);
@@ -163,8 +173,17 @@ describe('npm run check:config', () => {
     }
   });
 
+  test('B11: check:config refuses an IP-address DB_HOST with TLS, naming the variable only', async () => {
+    const c = capture();
+    const code = await runConfigCheck({ source: { ...prod, DB_HOST: '10.0.1.5' }, argv: ['--db'], out: c.out });
+    expect(code).toBe(1);
+    expect(c.text()).toBe('FAIL Invalid environment configuration: DB_HOST');
+    expect(c.text()).toContain('DB_HOST');
+    expect(c.text()).not.toContain('10.0.1.5');
+  });
+
   test('plain TiDB and RDS host names give no DB_HOST warning', () => {
-    for (const host of ['gateway01.ap-southeast-1.prod.aws.tidbcloud.com', 'fa-db.abc123xyz.ap-south-1.rds.amazonaws.com', '10.0.1.5']) {
+    for (const host of ['gateway01.ap-southeast-1.prod.aws.tidbcloud.com', 'fa-db.abc123xyz.ap-south-1.rds.amazonaws.com']) {
       const w = warnings(loadEnv({ ...prod, DB_HOST: host, DB_PORT: '4000' }));
       expect(w.some((l) => l.startsWith('DB_HOST'))).toBe(false);
     }

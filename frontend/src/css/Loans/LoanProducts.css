@@ -37,6 +37,13 @@
   margin: 0 -4px;
   scrollbar-width: none;
 }
+/* Keyboard focus on the scrollable track (finding B9); inset so overflow never clips it. */
+.loans__track:focus-visible {
+  outline: 2px solid var(--brand-navy, #0a3a8a);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
 .loans__track::-webkit-scrollbar {
   display: none;
 }
