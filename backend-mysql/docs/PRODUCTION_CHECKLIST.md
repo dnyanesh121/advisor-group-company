@@ -1,4 +1,4 @@
-# Production deployment checklist (AWS EC2 + Amazon RDS for MySQL 8.4 + Netlify)
+# Production deployment checklist (AWS EC2 + Amazon RDS for MySQL 8.4 + Netlify; website later on S3 + CloudFront)
 
 Direct production deployment, no staging instance (AWS-12 closed). Run it in the order and with
 the approval gates of [`GO_LIVE_PRODUCTION.md`](GO_LIVE_PRODUCTION.md); this list is the summary.
@@ -11,10 +11,10 @@ owner/operator, **Dev** = developer.
 ## A. Code and repository
 
 - [x] Backend tests: 622/622 pass, coverage 100 % (gate 80 %) on MySQL 8.0 — Dev
-- [x] Backend CI on MySQL 8.0 **and 8.4** (branch `ci/mysql-84-matrix`, GitHub Actions run 49799081212: 627/627 on each, 100 % coverage); merge pending — Dev
+- [x] Backend CI on MySQL 8.0 **and 8.4** (branch `ci/mysql-84-matrix`, GitHub Actions run 49799081212: 627/627 on each, 100 % coverage); merged (PR #12) and run on every backend change since — Dev
 - [x] Fresh-database rehearsal on MySQL 8.4.13 with TLS required (2026-12-17): `db-users.sql`, `run-migrations.sh` status/refusals/initialisation, `app-grants.sql` after the migrations, `check:config --db` (TLSv1.3, name verified), application account refused DDL, `admin:create`, `/health`, admin login — Dev
 - [x] Amazon RDS CA bundle in the repository with its SHA-256, checked in CI (`update-rds-ca-bundle.sh --check`, unit tests) and installed by `setup-server.sh` — Dev
-- [x] Frontend: 44/44 tests, lint 0 errors (5 old unused-variable warnings), production build OK — Dev
+- [x] Frontend: 44/44 tests, lint 0 errors (warnings since cleaned up: 0 on `45548bb`), production build OK — Dev
 - [x] `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities (backend and frontend) — Dev
 - [x] Secret scan (gitleaks): no findings in the working tree or Git history — Dev
 - [x] API security headers: strict CSP, `X-Frame-Options: DENY`, HSTS, nosniff, no `X-Powered-By` — Dev
@@ -26,7 +26,8 @@ owner/operator, **Dev** = developer.
 - [x] CI: deployment-config workflow; release-artifact workflow (CI + secret scan must pass) — Dev
 - [x] Changes reviewed and merged by the owner: PR #8, merge commit `da37269` on `main` (2026-12-12); Render auto-deployed it — Dev
 - [x] Read-only production verifier `deploy/aws/scripts/verify-production.sh` (23/23 checks pass against the current Render API and Netlify site, 2026-12-12) — Dev
-- [ ] Branch protection on `main` (required CI checks, reviews): **not enabled** (GitHub API, 2026-12-12). `backend-release` still refuses a commit without green CI and secret scan — Dev/Biz
+- [ ] Branch protection on `main` (required CI checks, reviews): **not enabled** (no protection or rulesets, 2026-12-19). Require the checks `required checks passed` (workflow `ci-gate`, always runs and covers the path-filtered workflows) and `gitleaks (current tree, blocking)`; optionally Code Owner review (`.github/CODEOWNERS`). `backend-release` and `frontend-deploy` still refuse a commit without green CI and secret scan — Biz (GitHub settings)
+- [ ] Repository security settings: enable private vulnerability reporting (used by `SECURITY.md`) and Dependabot alerts; Dependabot version updates are configured in `.github/dependabot.yml` — Biz (GitHub settings)
 - [x] FAQ answers on the service pages written (no placeholder text left in `frontend/src`) — Dev
 - [ ] Legal pages and verified office/contact details: owner to supply; not published unverified — **Biz** content
 - [ ] Real AMFI ARN in `frontend/src/config/regulatory.js` (A2, regulatory) — **Biz**
@@ -94,3 +95,39 @@ owner/operator, **Dev** = developer.
 - [ ] Test enquiry from the live site reaches AWS (journal `enquiry received`) — Dev
 - [ ] Render kept running for the agreed window (AWS-17); then retired and its TiDB credentials revoked; TiDB Cloud kept or deleted by separate decision — Biz
 - [ ] After AWS proxy verification: remove `PROXY_DIAGNOSTICS` code (A6) — Dev
+
+## G. Website move to S3 + CloudFront (separate change, after the API is stable on AWS)
+
+Own approval, after section F and the agreed stable period (`GO_LIVE_PRODUCTION.md` section 10
+step 5). Steps and commands: [`deploy/aws/frontend/README.md`](../../deploy/aws/frontend/README.md).
+Rollback: `ROLLBACK_RUNBOOK.md` section 6a. Netlify stays unchanged as the rollback until FE-3.
+
+Prepared in the repository (no AWS):
+
+- [x] CloudFront/S3 templates (`deploy/aws/frontend/`), deploy role policies (`deploy/aws/iam/frontend-deploy-policy.json`, `github-oidc-frontend-deploy-trust.json`), `deploy-frontend.sh`, manual `frontend-deploy` workflow (OIDC, no stored keys), tested locally (2026-12-17) — Dev
+- [x] `VITE_SITE_ORIGIN` build option: `robots.txt` / `sitemap.xml` point at `SITE_URL` in the AWS build; the Netlify build is unchanged (checked in `frontend-ci`) — Dev
+
+Decisions:
+
+- [ ] FE-1 site domain and where its DNS lives (with E4); the `netlify.app` address cannot move to CloudFront — **Biz**
+- [ ] FE-2 WAF, access logs, price class (each adds cost) — Biz/AWS
+- [ ] FE-3 Netlify retirement date — Biz
+- [ ] AWS-6 who approves `frontend-deploy` (required reviewers) — Biz
+
+AWS and GitHub setup (nothing exists yet):
+
+- [ ] GitHub OIDC provider in the account; deploy role `fa-website-deploy` (trust limited to this repository and the `production` environment, 1-hour sessions) — AWS
+- [ ] Private site bucket (Block Public Access, ACLs off, SSE-S3, versioning, lifecycle) — AWS
+- [ ] ACM certificate for `<site-domain>` in `us-east-1` — AWS
+- [ ] Origin access control, response headers policy generated from the production build's `_headers`, `fa-website-spa-routing` function tested and published, distribution, bucket policy with the distribution ID — AWS
+- [ ] GitHub environment `production`: required reviewers, deployment branches `main` only, variables `AWS_REGION`, `FRONTEND_DEPLOY_ROLE_ARN`, `FRONTEND_BUCKET`, `CLOUDFRONT_DISTRIBUTION_ID`, `SITE_URL`, `VITE_API_URL` (`ENVIRONMENT_VARIABLES.md`). `SITE_URL` = the `*.cloudfront.net` address until the DNS switch — Biz/AWS
+- [ ] SEO source files (`frontend/src/config/seo.js`, `public/robots.txt`, `public/sitemap.xml`) changed to the real domain in the pull request that settles FE-1 — Dev
+- [ ] API `CORS_PUBLIC_ORIGINS`: new site origin added, Netlify origin kept until FE-3; `fa-api` restarted; `check:config` shows no `WARN` — AWS
+
+Move:
+
+- [ ] `frontend-deploy` run for a commit whose CI passed; smoke checks pass; build artifact and headers policy kept — Dev/AWS
+- [ ] `verify-production.sh --api https://<api-domain> --origin https://<site-domain> --frontend https://<site-domain>` passes on the CloudFront address — Dev
+- [ ] Test enquiry through CloudFront, approved by the owner — Biz/Dev
+- [ ] DNS for the site domain switched to the distribution (alias `A`/`AAAA` with Route 53); `SITE_URL` changed to `https://<site-domain>`; verifier passes again — AWS
+- [ ] Netlify kept unchanged until FE-3; then retired by a separate approved change, and its origin removed from `CORS_PUBLIC_ORIGINS` — Biz

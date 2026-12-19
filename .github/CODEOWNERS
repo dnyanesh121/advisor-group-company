@@ -1,0 +1,12 @@
+# Review ownership. Takes effect for required reviews only when branch protection on main enables
+# "Require review from Code Owners". The repository owner is the only maintainer today; add
+# reviewers here (GitHub user or team names) when more people maintain the project.
+*                         @dnyanesh121
+
+# Deployment, CI and security-sensitive code: changes here affect production directly.
+/.github/                 @dnyanesh121
+/deploy/                  @dnyanesh121
+/backend-mysql/src/       @dnyanesh121
+/backend-mysql/src/db/migrations/ @dnyanesh121
+/frontend/config/         @dnyanesh121
+/frontend/public/_headers @dnyanesh121
