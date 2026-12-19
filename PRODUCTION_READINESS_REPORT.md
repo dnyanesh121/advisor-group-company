@@ -73,12 +73,12 @@ No functionality was removed. No application behaviour, API, schema or security 
 | N4 | Low | While Render and EC2 both run, the in-memory rate limits count per server (up to twice the limit by calling both URLs) | Ends when Render is retired (gate G9) |
 | N5 | Low | 18 moderate advisories in **development-only** Jest dependencies (`glob`, `minimatch`); never installed on the server (`npm ci --omit=dev`) | Update Jest when a fixed major is available |
 | N6 | Info | `PROXY_DIAGNOSTICS` code is temporary by design, off by default, refused-with-warning by `check:config` | Remove after the AWS proxy chain is verified (A6) |
-| N7 | Info | Unused file `frontend/src/js/Insurance.js` (not imported, not in the bundle) | Remove in a clean-up change |
+| N7 | Info | Unused file `frontend/src/js/Insurance.js` (not imported, not in the bundle) | **Done** (2026-12-19, removed in the post-Dependabot documentation change) |
 | N8 | Info | Homepage carousel has one `<h1>` per slide (hidden slides are `aria-hidden`) | Acceptable; optional: `<h2>` for slides 2–5 |
 | N9 | Business | `about-us.jpg` carries the EXIF copyright "Rawpixel Ltd." | Confirm the image licence |
 | N10 | Business | External links could not be checked from this environment (its network blocks them): firstadvisorsinsurance.com, webanddigitalsolutions.ca, the Facebook/Instagram/LinkedIn profiles, the Google Maps embed, and `first-advisor-{loans,mutual-fund,real-estate}.netlify.app` (probably among the eight extra Netlify sites, which are built without this site's security headers) | Click through once; decide whether the extra Netlify sites stay |
 | N11 | Business | `public/sitemap.xml`, `robots.txt` and `src/config/seo.js` use `https://advisor-group-company.netlify.app` | Update if a custom domain is added (E4) |
-| N12 | Repository | Branch protection on `main` is not enabled | Require `backend-mysql-ci`, `frontend-ci`, `deploy-config-ci`, `secret-scan` and a review |
+| N12 | Repository | Branch protection on `main` is not enabled | **Updated 2026-12-19:** require the always-running checks `required checks passed` (`ci-gate`) and `gitleaks (current tree, blocking)`, plus a review. Do not require the path-filtered workflows directly: a pull request that does not touch their paths would wait for them forever (`docs/confluence/11-ci-cd.md` §11.0) |
 
 ## 5. Tests and checks (exact commands and results)
 

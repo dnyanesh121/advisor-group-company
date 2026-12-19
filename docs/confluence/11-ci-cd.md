@@ -21,6 +21,8 @@ Sections 11.1–11.4b describe the pipeline as first documented; these changes a
 | **Dependabot** version updates (weekly; GitHub Actions grouped, npm minor/patch grouped, at most 5 open pull requests each) for the actions and both npm projects. Dependabot keeps the SHA pins and their version comments up to date. Nothing is merged automatically; every update goes through the same CI | `.github/dependabot.yml` |
 | `CODEOWNERS` names the repository owner for everything, with `.github/`, `deploy/`, backend `src/` and migrations, and the frontend build configuration listed explicitly. Enforced only if branch protection requires Code Owner review | `.github/CODEOWNERS` |
 
+Latest result on `main` (`c72d012`, 2026-12-19): backend 662/662 on MySQL 8.0 and on 8.4 (100 % coverage), frontend 71/71, every workflow green. Actions were updated by Dependabot (PR #16) to checkout v7.0.1, setup-node v7.2.0, upload-artifact v7.0.2 and configure-aws-credentials v6.3.3, still pinned to commit SHAs.
+
 Why a gate: a path-filtered workflow that does not run produces no check, and a required check that never appears blocks a pull request forever. So the path-filtered workflows cannot themselves be required checks; `required checks passed` can, because it always runs.
 
 ## 11.1 Pipeline overview

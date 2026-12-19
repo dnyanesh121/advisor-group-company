@@ -77,9 +77,9 @@ These are owner decisions or external facts. This project cannot supply them.
 ## 3. Phase A: prepare (no production change)
 
 1. **Release.** Choose the commit. It must contain this runbook and
-   `deploy/aws/scripts/verify-production.sh`, so the change set that adds them has to be reviewed
-   and merged first (until then `main` at `da37269`, which Render runs, has the same application
-   code but not these files). Run GitHub → Actions → **backend-release** → Run workflow with the
+   `deploy/aws/scripts/verify-production.sh`; every commit on `main` since PR #14 (`45548bb`)
+   does. Render auto-deploys `main`, so the release commit is normally the one Render runs.
+   Re-run the baseline (step 2) after choosing it. Run GitHub → Actions → **backend-release** → Run workflow with the
    full 40-character SHA. It refuses unless `backend-mysql-ci` and `secret-scan` passed for that
    commit. Record the run ID and the contents of `fa-api-<sha>.tar.gz.sha256` (also printed in the
    run log). Each build of the same commit has a **different** checksum, because the archive

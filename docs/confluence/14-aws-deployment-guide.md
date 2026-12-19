@@ -20,7 +20,7 @@
 | nginx site + default-deny, systemd unit, env templates, rsyslog/logrotate, CloudWatch agent config, alarm list, SSH hardening | ✅ Prepared in `deploy/aws/` and validated (`nginx -t`, `systemd-analyze verify`, rsyslog, logrotate) |
 | Setup, secrets, deploy, rollback, migration and health-check scripts | ✅ Prepared; shellcheck clean; deploy/rollback rehearsed in a systemd container; fresh-database path rehearsed on MySQL 8.4.13 with TLS required (2026-12-17) |
 | RDS: CA bundle (checksum, CI check), `db-users.sql`, `run-migrations.sh` fresh initialisation (`initialise` + snapshot confirmation) | ✅ Prepared and rehearsed |
-| Backend CI on MySQL 8.0 and 8.4 | ✅ Green on branch `ci/mysql-84-matrix` (627/627 each); merge pending |
+| Backend CI on MySQL 8.0 and 8.4 | ✅ Merged (PR #12) and run on every backend change; `main` at `c72d012`: 662/662 on each, 100 % coverage |
 | Least-privilege table grants (`deploy/aws/sql/app-grants.sql`) | ✅ Prepared; every API flow verified locally with exactly these grants |
 | CI: deployment-config checks; release-artifact workflow | ✅ Prepared (`deploy-config-ci.yml`, `backend-release.yml`) |
 | Region, account, instance type, domain, access model | ❌ Decision pending |
