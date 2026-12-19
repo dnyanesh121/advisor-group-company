@@ -10,11 +10,12 @@ owner/operator, **Dev** = developer.
 
 ## A. Code and repository
 
-- [x] Backend tests: 622/622 pass, coverage 100 % (gate 80 %) on MySQL 8.0 — Dev
+- [x] Backend tests: 662/662 pass on MySQL 8.0 and on 8.4, coverage 100 % (gate 80 %), `main` at `c72d012` (2026-12-19) — Dev
 - [x] Backend CI on MySQL 8.0 **and 8.4** (branch `ci/mysql-84-matrix`, GitHub Actions run 49799081212: 627/627 on each, 100 % coverage); merged (PR #12) and run on every backend change since — Dev
 - [x] Fresh-database rehearsal on MySQL 8.4.13 with TLS required (2026-12-17): `db-users.sql`, `run-migrations.sh` status/refusals/initialisation, `app-grants.sql` after the migrations, `check:config --db` (TLSv1.3, name verified), application account refused DDL, `admin:create`, `/health`, admin login — Dev
 - [x] Amazon RDS CA bundle in the repository with its SHA-256, checked in CI (`update-rds-ca-bundle.sh --check`, unit tests) and installed by `setup-server.sh` — Dev
-- [x] Frontend: 44/44 tests, lint 0 errors (warnings since cleaned up: 0 on `45548bb`), production build OK — Dev
+- [x] Frontend: 71/71 tests, lint 0 errors / 0 warnings, production build OK (`c72d012`) — Dev
+- [x] Dependency updates from Dependabot merged (PRs #16–#19: pinned actions, backend and frontend minor/patch, Helmet 9); CI green after each; production verifier 23/23 and `/health` ok after the Render auto-deploy (2026-12-19) — Dev
 - [x] `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities (backend and frontend) — Dev
 - [x] Secret scan (gitleaks): no findings in the working tree or Git history — Dev
 - [x] API security headers: strict CSP, `X-Frame-Options: DENY`, HSTS, nosniff, no `X-Powered-By` — Dev

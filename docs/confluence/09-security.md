@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Documented commit | `3353a37` |
+| Documented commit | `3353a37`; §9.3 updated for Helmet 9 (`c72d012`, 2026-12-19) |
 | Scope | Controls implemented in code and CI. Infrastructure controls for AWS are planned only (page 14) |
 
 ## 9.1 Control summary
@@ -54,7 +54,7 @@ Strict-Transport-Security: max-age=31536000
 
 ## 9.3 API response headers
 
-helmet 8 with an exact CSP (helmet's default directives no longer merged in; A3 fixed by the AWS-readiness work): `default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'`, plus `X-Frame-Options: DENY`, HSTS, `X-Content-Type-Options: nosniff`; `X-Powered-By` off. Because the API serves only JSON and CSV, nothing may be loaded or framed. The exact headers are asserted in `tests/api/app.test.js`. nginx on AWS deliberately adds no security headers, so they are not duplicated.
+helmet 9 (9.0.0 since PR #18; the response headers are byte-identical to helmet 8.3.0, checked locally and on the live API) with an exact CSP (helmet's default directives no longer merged in; A3 fixed by the AWS-readiness work): `default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'`, plus `X-Frame-Options: DENY`, HSTS, `X-Content-Type-Options: nosniff`; `X-Powered-By` off. Because the API serves only JSON and CSV, nothing may be loaded or framed. The exact headers are asserted in `tests/api/app.test.js`. nginx on AWS deliberately adds no security headers, so they are not duplicated.
 
 ## 9.4 Proxy and client IP
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Documented commit | `3353a37`; status column updated for the AWS-readiness changes of 2026-12-12, the Amazon RDS decision of 2026-12-17 and `main` at `45548bb` (2026-12-19) |
+| Documented commit | `3353a37`; status column updated for the AWS-readiness changes of 2026-12-12, the Amazon RDS decision of 2026-12-17 and `main` at `45548bb` and `c72d012` (2026-12-19) |
 | Sources | Readiness audit findings, `backend-mysql/docs/DEPLOYMENT_AWS.md` §12 (decision register), `backend-mysql/docs/GO_LIVE_PRODUCTION.md`, source inspection |
 
 Legend: **Owner** = who must act or decide. Nothing on this page has been changed in production.
@@ -20,9 +20,9 @@ Legend: **Owner** = who must act or decide. Nothing on this page has been change
 | **A7** | SMS acknowledgement is disabled in code (`sendingEnabled: false`) | No SMS is sent; outbox rows are recorded `skipped/sms_disabled`; manual retry returns 409 `SMS_DISABLED` | Decide whether to enable (decisions E7/E10: key, test number, cost). Enabling needs a code change and release | Business owner |
 | **A8** | 16 kB public body limit marked "provisional" in the code comments | None known | Confirm as final | Business / development |
 | **A9** | Status transitions are not restricted (terminal statuses can be changed again) | Possible by design; all changes audited | Confirm the intended behaviour | Business owner |
-| **A10** | `listActive()` in `src/modules/businesses/repository.js` is exported but unused | Dead code | Remove in a cleanup | Development |
+| **A10** | `listActive()` in `src/modules/businesses/repository.js` is not used by the application | Used only by an integration test (`tests/integration/schema.test.js`) | Keep (it tests the reference data) or remove together with that test | Development |
 | **A11** | oxlint warnings in the frontend | **Resolved:** 0 warnings on `main` `45548bb` (`npm run lint`) | – | Closed |
-| **A12** | 18 moderate-severity `npm audit` findings in backend **development** dependencies (production dependencies: 0 at high level) | Development tooling only. Still 18 moderate on `45548bb`; production dependencies 0; frontend 0. CI fails on any critical finding (all dependencies) | Weekly Dependabot pull requests (`.github/dependabot.yml`) bring the updates; review on merge | Development |
+| **A12** | 18 moderate-severity `npm audit` findings in backend **development** dependencies (production dependencies: 0 at high level) | Development tooling only. Still 18 moderate on `c72d012`, all in old `glob` / `minimatch` copies inside Jest 30.5.2 (the latest Jest); npm's only suggested fix is a downgrade, so there is no safe fix yet. Production dependencies 0; frontend 0. CI fails on any critical finding (all dependencies) | Weekly Dependabot pull requests (`.github/dependabot.yml`) bring the updates; review on merge | Development |
 | **A13** | No admin web interface | Staff use the API and the PowerShell export script | Product decision | Business owner |
 | **A14** | Business named "Group of Companies" exists in reference data but is not offered in the website drop-down | Enquiries can be classified to it only by staff | Confirm intended | Business owner |
 | **A15** | The FAQ answers on the service pages were "Lorem ipsum" placeholder text (`frontend/src/js/Faqdata.js`) | **Resolved:** no placeholder text left in `frontend/src` (see the decision register) | Business owner to review the wording before go-live | Business owner |
@@ -47,6 +47,7 @@ Legend: **Owner** = who must act or decide. Nothing on this page has been change
 | **I14** | Least-privilege RDS accounts (`deploy/aws/sql/db-users.sql` + `app-grants.sql`); the RDS master never used by the app (DB-1). The TiDB credentials Render uses are rotated or removed at Render retirement | Prepared; not created | Owner |
 | **I15** | AWS deployment files prepared and rehearsed locally only; never run on a real EC2 instance | Direct production: zero-traffic validation on the production instance before the Netlify switch (`GO_LIVE_PRODUCTION.md`) | Operator |
 | **I16** | Repository security settings: private vulnerability reporting is **off** (`SECURITY.md` asks reporters to use it) and Dependabot alerts are **off**; secret scanning and push protection are on | Owner to enable both in GitHub settings | Owner |
+| **I17** | Render cold start: on 2026-12-19 the first `/health` request after a quiet period took about 12 s, later requests 0.3–0.5 s. This looks like the service being suspended when idle (some Render plans do this); the plan could not be checked from the repository | A visitor's first enquiry after a quiet period may wait several seconds. Owner to check the Render plan; no change is needed if AWS replaces Render soon | Owner |
 
 ## 16.3 Documentation inconsistencies
 
