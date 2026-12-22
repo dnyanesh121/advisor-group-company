@@ -16,7 +16,13 @@ import axios from 'axios';
  */
 
 export const ENQUIRY_PATH = '/api/contact';
-export const REQUEST_TIMEOUT_MS = 15000;
+// 60 s: the API on Render's Free plan sleeps after 15 idle minutes and takes up to about a
+// minute to wake (finding W2), so 15 s failed the first enquiry after a quiet spell. Requests
+// are never retried automatically: the visitor decides (each attempt counts towards the
+// API's rate limit, and only identical resubmissions within 10 minutes are de-duplicated).
+export const REQUEST_TIMEOUT_MS = 60000;
+// After this long without an answer the forms show MESSAGES.slow (see lib/slowNotice.js).
+export const SLOW_NOTICE_MS = 8000;
 
 const HELPLINE = '1800-890-9195';
 
@@ -37,12 +43,15 @@ export const MESSAGES = Object.freeze({
   rateLimit: `Too many enquiries from your network. Please try again in a few minutes or call ${HELPLINE}.`,
   forbidden: `We couldn't accept your enquiry from this page. Please try again later or call ${HELPLINE}.`,
   tooLarge: 'Your message is too long. Please shorten it and try again.',
-  server: `Something went wrong on our side. Please try again later or call ${HELPLINE}.`,
+  server: `Something went wrong on our side and your enquiry was not confirmed. Your details are still in the form. Please try again in a minute, or call us on ${HELPLINE}.`,
   // 503: the API answered but its database did not in time (finding B4). Sending the same
   // enquiry again is safe: the API recognises an identical recent enquiry and never saves it twice.
   unavailable: `Our system is busy right now and your enquiry was not confirmed. Please try again in a minute or call ${HELPLINE}.`,
-  timeout: 'The request took too long. Please check your connection and try again.',
-  network: "We couldn't reach our server. Please check your internet connection and try again.",
+  // The forms keep every field on any error, so "still in the form" is always true.
+  timeout: `We couldn't confirm your enquiry because our server took too long to respond. Your details are still in the form, so you can press Submit again, or call us on ${HELPLINE}.`,
+  network: `We couldn't reach our enquiry service. Your details are still in the form. Please try again in a minute, or call us on ${HELPLINE}.`,
+  // Shown while a request is still running after SLOW_NOTICE_MS (not an error).
+  slow: "Still sending… Our server can take up to a minute to respond if it hasn't been used for a while. Please keep this page open.",
 });
 
 /** "http(s)://host[:port][/path]" without trailing slashes, or null if missing or invalid. */
