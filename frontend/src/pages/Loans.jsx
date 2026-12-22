@@ -6,19 +6,20 @@ import Navbar from "../components/common/Navbar";
 import { DISCLAIMER_LOANS, loansFaqs } from "../js/Faqdata";
 import FAQ from '../components/common/Faq';
 import ContactUs from "../components/Contactus";
+import MainContent from '../components/common/MainContent.jsx';
 
 export default function Loans() {
     return(
         <>
         <Navbar />
-        <div className="frame">
+        <MainContent>
             <LoanHero />
             <LoanProducts />
             <EMICalculator />
             <FAQ faqs={loansFaqs} disclaimer={DISCLAIMER_LOANS} />
             <ContactUs defaultInterest="Loans" />
-            <Footer />
-        </div>
+        </MainContent>
+        <Footer />
         </>
     )
 }

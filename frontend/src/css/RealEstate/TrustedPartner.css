@@ -23,7 +23,7 @@
 }
 
 .tp__title span {
-  color: var(--brand-red, #d93a25);
+  color: var(--brand-red-aa, #c42f0c); /* 5.21:1 on the #f6f7f9 section (B5) */
 }
 
 .tp__text {

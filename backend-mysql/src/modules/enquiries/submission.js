@@ -109,9 +109,44 @@ function unknownInterest() {
 }
 
 /**
+ * An identical enquiry (same name, mobile, email, business, subject and message, compared
+ * exactly) received within this window is treated as a resubmission of the first one
+ * (finding B4). It matches the public rate-limit window.
+ */
+const DUPLICATE_WINDOW_MINUTES = 10;
+
+/**
+ * Finding B4. If the database stops answering, the request ends with 503 after the database
+ * deadline (src/lib/db.js) and its connection is destroyed, so an uncommitted enquiry is
+ * rolled back. Only a COMMIT that was already on its way can still complete; the visitor then
+ * sees an error although the enquiry was saved, and usually sends it again. That resubmission
+ * finds the saved enquiry here and gets its id back (201, same shape) instead of creating a
+ * duplicate and a second SMS. Not locked: two identical requests within milliseconds of each
+ * other can still both be saved, which a person resubmitting after an error never does.
+ */
+async function findRecentDuplicate(conn, input, businessId) {
+  const [rows] = await conn.query(
+    `SELECT public_id, created_at FROM enquiries
+      WHERE mobile = ?
+        AND email COLLATE utf8mb4_0900_bin = ?
+        AND full_name COLLATE utf8mb4_0900_bin = ?
+        AND message COLLATE utf8mb4_0900_bin = ?
+        AND subject COLLATE utf8mb4_0900_bin <=> ?
+        AND business_id <=> ?
+        AND deleted_at IS NULL
+        AND created_at >= NOW(3) - INTERVAL ${DUPLICATE_WINDOW_MINUTES} MINUTE
+      ORDER BY id DESC
+      LIMIT 1`,
+    [input.mobile, input.email, input.name, input.message, input.subject, businessId],
+  );
+  return rows[0] || null;
+}
+
+/**
  * §4.4: one transaction inserts the enquiry (status new) and its outbox row
  * (pending, or skipped/no_api_key or skipped/sms_disabled). Nothing after the commit can fail
- * the submission.
+ * the submission. A resubmission of a recent identical enquiry returns that enquiry with
+ * `duplicate: true` and `smsId: null` (nothing is written).
  */
 async function submitEnquiry(pool, { input, smsEnabled, smsSkipReason }) {
   return withTransaction(pool, async (conn) => {
@@ -121,6 +156,10 @@ async function submitEnquiry(pool, { input, smsEnabled, smsSkipReason }) {
       if (!business) throw unknownInterest();
       businessId = business.id;
     }
+    const existing = await findRecentDuplicate(conn, input, businessId);
+    if (existing) {
+      return { publicId: existing.public_id, createdAt: existing.created_at, smsId: null, businessId, duplicate: true };
+    }
     const publicId = randomUUID();
     const [res] = await conn.query(
       `INSERT INTO enquiries (public_id, business_id, full_name, mobile, email, subject, message)
@@ -129,8 +168,8 @@ async function submitEnquiry(pool, { input, smsEnabled, smsSkipReason }) {
     );
     const smsId = await sms.insertOutboxRow(conn, { enquiryId: res.insertId, trigger: 'submission', enabled: smsEnabled, skipReason: smsSkipReason || undefined });
     const [[{ created_at: createdAt }]] = await conn.query('SELECT created_at FROM enquiries WHERE id = ?', [res.insertId]);
-    return { publicId, createdAt, smsId, businessId };
+    return { publicId, createdAt, smsId, businessId, duplicate: false };
   });
 }
 
-module.exports = { enquiryBody, submitEnquiry, MESSAGES };
+module.exports = { enquiryBody, submitEnquiry, MESSAGES, DUPLICATE_WINDOW_MINUTES };

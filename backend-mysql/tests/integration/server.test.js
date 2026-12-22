@@ -58,7 +58,7 @@ describe('server start/stop against real MySQL', () => {
   });
 
   test('production default (HOST 127.0.0.1): listens on loopback only, and logs the address', async () => {
-    const prodHost = loadEnv({ ...process.env, NODE_ENV: 'production', DB_SSL: 'true', DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'false', SESSION_COOKIE_NAME: '__Host-fa_admin_sid', CORS_PUBLIC_ORIGINS: 'https://www.example.com' }).HOST;
+    const prodHost = loadEnv({ ...process.env, DB_HOST: 'localhost', NODE_ENV: 'production', DB_SSL: 'true', DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'false', SESSION_COOKIE_NAME: '__Host-fa_admin_sid', CORS_PUBLIC_ORIGINS: 'https://www.example.com' }).HOST;
     expect(prodHost).toBe('127.0.0.1');
     // Same binding with the test database's (non-TLS) connection settings.
     const env = { ...loadEnv(), PORT: 0, HOST: prodHost };

@@ -25,7 +25,13 @@ const HEADERS_TIMEOUT_MS = 66_000;
  * Returns a stop() function for graceful shutdown and tests.
  */
 async function start(env, { logger = createLogger({ level: env.LOG_LEVEL }), pool = createPool(env), sms } = {}) {
-  await pool.query('SELECT 1');
+  try {
+    await pool.query('SELECT 1');
+  } catch (err) {
+    // The startup log should name the root cause (ECONNREFUSED, ER_ACCESS_DENIED_ERROR, ...),
+    // not the 503 the deadline wrapper gives HTTP clients.
+    throw err.code === 'DB_UNAVAILABLE' && err.cause ? err.cause : err;
+  }
   const smsService = sms || createSmsFromEnv(env, { pool, logger });
   const app = createApp({ env, logger, pool, sms: smsService });
   const server = await new Promise((resolve) => {

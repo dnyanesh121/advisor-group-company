@@ -17,6 +17,11 @@ function errorHandler(logger) {
       return res.status(413).json({ success: false, message: 'Request body too large', requestId: req.id });
     }
     if (err instanceof AppError && err.expose) {
+      // 5xx answers we chose (e.g. 503 DB_UNAVAILABLE) are still incidents: log the code and
+      // the underlying driver code, never the message of the cause (it can contain SQL values).
+      if (err.status >= 500) {
+        logger.warn({ reqId: req.id, code: err.code, cause: err.cause && err.cause.code }, 'request failed: service unavailable');
+      }
       const body = { success: false, message: err.message, code: err.code, requestId: req.id };
       if (err.errors) body.errors = err.errors;
       return res.status(err.status).json(body);

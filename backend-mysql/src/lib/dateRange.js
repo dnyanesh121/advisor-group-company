@@ -52,4 +52,18 @@ function dateRangePredicates(column, { from, to } = {}) {
   return { conditions, params };
 }
 
-module.exports = { BUSINESS_TIME_ZONE, IST_OFFSET, isDateOnly, startOfIstDay, dateRangePredicates };
+/**
+ * Finding B10: true unless both bounds are given and the range is empty because `from` lies
+ * after the end of `to` (same rules as dateRangePredicates: a date-only `to` covers its whole
+ * IST day, so from=to=the same date is a valid one-day range).
+ */
+function isOrderedRange({ from, to } = {}) {
+  if (!from || !to) return true;
+  const start = isDateOnly(from) ? startOfIstDay(from) : new Date(from);
+  if (isDateOnly(to)) return start.getTime() < startOfIstDay(to).getTime() + DAY_MS;
+  return start.getTime() <= new Date(to).getTime();
+}
+
+const RANGE_ORDER_MESSAGE = '`from` must not be after `to`';
+
+module.exports = { BUSINESS_TIME_ZONE, IST_OFFSET, isDateOnly, startOfIstDay, dateRangePredicates, isOrderedRange, RANGE_ORDER_MESSAGE };

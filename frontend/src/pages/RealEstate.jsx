@@ -7,12 +7,13 @@ import FAQ from "../components/common/Faq";
 import { DISCLAIMER_RealEstate, realestateFaqs } from "../js/Faqdata";
 import ContactUs from "../components/Contactus";
 import Footer from "../components/common/Footer";
+import MainContent from '../components/common/MainContent.jsx';
 
 export default function RealEstate() {
     return (
         <>
         <Navbar />
-        <div className="frame">
+        <MainContent>
         <RealEstateHero />
         <TrustedPartner 
         title= "Your Trusted Partner in"
@@ -25,8 +26,8 @@ export default function RealEstate() {
         <Offerings />
         <FAQ faqs={realestateFaqs} disclaimer={DISCLAIMER_RealEstate} />
         <ContactUs defaultInterest="Real Estate" />
+        </MainContent>
         <Footer />
-        </div>
         </>
     )
 }

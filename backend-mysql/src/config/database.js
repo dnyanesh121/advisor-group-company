@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { withConnection, DB_DEADLINE_MS } = require('../lib/db');
 
 /** Enforced on every connection so MySQL never silently truncates or coerces data (strict SQL mode). */
 const SESSION_SQL_MODE = [
@@ -50,18 +51,28 @@ function connectionOptions(env, { readFile } = {}) {
   return options;
 }
 
-/** Application queries use mysql2/promise. */
-function createPool(env, { mysql = require('mysql2/promise'), readFile } = {}) {
+/** A new connection that cannot be opened within this fails (mysql2's default is 10 s). */
+const POOL_CONNECT_TIMEOUT_MS = 5000;
+
+/**
+ * Application queries use mysql2/promise. Every pool.query runs within the database deadline
+ * (src/lib/db.js, finding B4): a database that stops answering gives a prompt 503 instead of a
+ * request that waits until it comes back. Transactions get the same deadline from withTransaction.
+ */
+function createPool(env, { mysql = require('mysql2/promise'), readFile, deadlineMs = DB_DEADLINE_MS } = {}) {
   const pool = mysql.createPool({
     ...connectionOptions(env, { readFile }),
     connectionLimit: env.DB_POOL_MAX,
     waitForConnections: true,
     enableKeepAlive: true,
+    connectTimeout: POOL_CONNECT_TIMEOUT_MS,
   });
   // mysql2 runs commands on a connection in order, so this completes before any app query.
   pool.on('connection', (conn) => {
     conn.query(SESSION_INIT_SQL);
   });
+  pool.dbDeadlineMs = deadlineMs;
+  pool.query = (...args) => withConnection(pool, (conn) => conn.query(...args));
   return pool;
 }
 

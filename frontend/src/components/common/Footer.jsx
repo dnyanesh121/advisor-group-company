@@ -56,7 +56,8 @@ const ICONS = {
 /* ---------- Footer ---------- */
 const LinkList = ({ title, items, label }) => (
   <nav className="footer__col" aria-label={label || title}>
-    <h4>{title}</h4>
+    {/* h2 (was h4): the footer follows the page's h1/h2 outline without skipping levels (B8, axe heading-order). */}
+    <h2 className="footer__title">{title}</h2>
     <ul>
       {items.map((l) => (
         <li key={l.label}>
@@ -84,7 +85,7 @@ export default function Footer() {
 
         {/* Get in touch */}
         <address className="footer__col footer__contact">
-          <h4>Get in touch</h4>
+          <h2 className="footer__title">Get in touch</h2>
 
           <p className="footer__row">
             <span className="footer__icon">{ICONS.mail}</span>
