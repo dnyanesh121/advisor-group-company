@@ -42,7 +42,7 @@ Legend: **Owner** = who must act or decide. Nothing on this page has been change
 | **I9** | Render and Netlify settings (environment variables, build settings) are not version-controlled | Cannot be audited from the repository | Owner |
 | **I10** | Rate limits use in-memory storage: the API must run as exactly one process. Limits reset on restart | Accepted design; revisit if scaling out | Development |
 | **I11** | Single EC2 instance: a release restart gives a few seconds of 502 | Accepted for planned setup | Owner |
-| **I12** | Emergency revocation of all admin sessions not designed (AWS-13) | Open | Development |
+| **I12** | Emergency revocation of all admin sessions (AWS-13) | **Tool ready:** `npm run sessions:revoke-all` (dry run by default; ends every session only with `--confirm-revoke-all-sessions=<database name>`, in one transaction, with one audit row), tested on MySQL. Still open: the owner's procedure, i.e. who may run it, when, and who is told (AWS-13) | Owner (procedure) |
 | **I13** | gitleaks' default rules do not detect the old `backend/.env` (`MONGO_URI`) in history; a clean scan does not close I4 | Known scanner gap | Owner |
 | **I14** | Least-privilege RDS accounts (`deploy/aws/sql/db-users.sql` + `app-grants.sql`); the RDS master never used by the app (DB-1). The TiDB credentials Render uses are rotated or removed at Render retirement | Prepared; not created | Owner |
 | **I15** | AWS deployment files prepared and rehearsed locally only; never run on a real EC2 instance | Direct production: zero-traffic validation on the production instance before the Netlify switch (`GO_LIVE_PRODUCTION.md`) | Operator |

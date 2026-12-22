@@ -578,7 +578,7 @@ production deployment.
 | **AWS-10** | Log retention, alarm recipients, external health check | before go-live |
 | **AWS-11** | Secret rotation; whether the instance role may read the migration secret | before go-live |
 | **AWS-12** | Staging instance. **Closed 2026-12-12: none; the owner chose a direct production deployment.** Replaced by the local systemd rehearsal, zero-traffic validation on the production instance and Netlify rollback (`GO_LIVE_PRODUCTION.md` section 0) | closed |
-| **AWS-13** | Emergency procedure to end all admin sessions | before go-live |
+| **AWS-13** | Emergency procedure to end all admin sessions. The tool exists (`npm run sessions:revoke-all`, see `backend-mysql/README.md`); still to decide: who may run it, when, and who is informed | before go-live |
 | **AWS-14** | Node 24 upgrade before Node 22 end of life (2027-04-30) | by 2027-03 |
 | **AWS-15** | Database platform. **Decided 2026-12-17 by the project owner: a new Amazon RDS for MySQL 8.4 database, initialised from the migrations; the TiDB Cloud test data is not migrated.** (Replaces the earlier "stay on TiDB Cloud".) Record the written approval with the go-live evidence | decided |
 | **AWS-16** | TiDB Cloud access from AWS. **Obsolete** (AWS-15): the API never connects to TiDB | closed |
