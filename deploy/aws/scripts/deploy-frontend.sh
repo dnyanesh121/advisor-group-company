@@ -10,7 +10,7 @@
 #   1. checks: dist has index.html and assets/; dist/_headers allows the API origin in connect-src;
 #      with --site, the CSP CloudFront serves now equals dist/_headers (update the response
 #      headers policy FIRST: deploy/aws/frontend/README.md)
-#   2. assets/ (hashed names) uploaded, cached for a year, never deleted here
+#   2. assets/ (hashed names) uploaded, cached for one day (as on Netlify), never deleted here
 #   3. other files uploaded with revalidation; files gone from the build deleted (not assets/)
 #   4. index.html last
 #   5. CloudFront invalidation of /* and wait
@@ -85,9 +85,9 @@ s3=(aws s3)
 ((dry)) && s3+=(--dryrun)
 dest="s3://${bucket}"
 
-echo "== 1/4 assets (immutable)"
+echo "== 1/4 assets (cached one day)"
 "${s3[@]}" sync "$dist/assets" "${dest}/assets" --no-progress --only-show-errors \
-  --cache-control 'public, max-age=31536000, immutable'
+  --cache-control 'public, max-age=86400'
 
 echo "== 2/4 other files (revalidated; removed files deleted, assets/ kept)"
 "${s3[@]}" sync "$dist" "$dest" --no-progress --only-show-errors --delete \
@@ -139,7 +139,7 @@ bundle="$(grep -o 'src="/assets/index-[A-Za-z0-9_-]*\.js"' "$dist/index.html" | 
 if [[ -n "$bundle" ]]; then
   bh="$(fetch_headers "${site}${bundle}")"
   check "${bundle} status" "$(head -n 1 <<<"$bh" | awk '{print $2}')" "200"
-  check "${bundle} cache" "$(header_value cache-control <<<"$bh")" "public, max-age=31536000, immutable"
+  check "${bundle} cache" "$(header_value cache-control <<<"$bh")" "public, max-age=86400"
 else
   check "main bundle in index.html" "" "/assets/index-*.js"
 fi

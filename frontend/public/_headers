@@ -10,9 +10,12 @@
 #   advisor-group-mysql-api.onrender.com  enquiry API (POST /api/contact)
 #
 # Caching: Vite writes only content-hashed files (name-<hash>.js/.css/.png...) to /assets/, so
-# a changed file always gets a new URL and those can be cached for a year. Netlify matches
+# a changed file always gets a new URL and those are cached for one day. Netlify matches
 # paths, not extensions, so the rule covers all of /assets/; index.html, robots.txt,
 # sitemap.xml and every other file keep Netlify's default (revalidate on every request).
+# Not a year / immutable: Netlify adds this header to every response under /assets/, also
+# the 404 for a missing file (_redirects), and a wrongly cached 404 must expire soon (for
+# example after a rollback brings an old file back).
 # Netlify applies every matching block, so /assets/* files also get all headers of /*.
 # The AWS build sets the same Cache-Control as S3 object metadata (deploy-frontend.sh).
 /*
@@ -25,4 +28,4 @@
   Strict-Transport-Security: max-age=31536000
 
 /assets/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=86400

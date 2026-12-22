@@ -30,7 +30,7 @@ How headers and routing compare between Netlify and AWS:
 |---|---|
 | `public/_headers` | Response headers policy generated from the built `dist/_headers` (`npm run cloudfront:headers`). Same values; `Override` is on, so S3 cannot change them. |
 | `public/_redirects` `/* /index.html 200` | `spa-routing.js` |
-| Netlify cache rules | `deploy-frontend.sh`: `assets/*` cached for one year (`immutable`, hashed names); `index.html` `no-cache`; other files revalidated |
+| Netlify cache rules | `deploy-frontend.sh`: `assets/*` cached for one day (`public, max-age=86400`, hashed names; same as Netlify `_headers`); `index.html` `no-cache`; other files revalidated |
 | Netlify instant rollback | Run `frontend-deploy` again for the previous commit; S3 versioning keeps the replaced objects |
 
 ## Decisions needed (owner)

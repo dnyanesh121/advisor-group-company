@@ -52,7 +52,7 @@ if (found) {
   status = 200;
   body = readFileSync(file, 'utf8');
   headers.push(['content-type', TYPES[extname(file)] || 'application/octet-stream']);
-  const cache = rel === 'index.html' ? 'no-cache' : rel.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate';
+  const cache = rel === 'index.html' ? 'no-cache' : rel.startsWith('assets/') ? 'public, max-age=86400' : 'public, max-age=0, must-revalidate';
   headers.push(['cache-control', cache]);
 } else {
   headers.push(['content-type', 'application/xml']);

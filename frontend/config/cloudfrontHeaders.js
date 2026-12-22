@@ -63,11 +63,11 @@ function parseHsts(value) {
   return out;
 }
 
-// The one other block allowed: long-lived caching of the content-hashed files in /assets/.
+// The one other block allowed: one-day caching of the content-hashed files in /assets/.
 // It is not part of the response headers policy: on AWS, deploy-frontend.sh sets the same
 // Cache-Control as S3 object metadata when it uploads assets/.
 export const ASSETS_PATH = '/assets/*';
-export const ASSETS_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+export const ASSETS_CACHE_CONTROL = 'public, max-age=86400';
 
 function checkAssetsCacheBlock(rules) {
   const block = rules[ASSETS_PATH];
