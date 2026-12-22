@@ -6,6 +6,7 @@
 | Audited code | `main` at `b830b7489f9ebc6c4cc3ee8a27b18fdc5d9d0292` (PR #9 merged), plus the uncommitted fixes listed in section 3 |
 | Working copy | `/home/user/aws-ready` (worktree switched from `release/aws-readiness-and-content` to `main` by fast-forward; no file changed by the switch) |
 | Date | 2026-12-12 |
+| Status | **Historical snapshot** of 2026-12-12. Items closed since then are not removed here; the current open items are tracked in [`docs/confluence/16-known-issues-pending-decisions.md`](docs/confluence/16-known-issues-pending-decisions.md) |
 | Production actions | **None.** Nothing was deployed, committed, pushed or merged. No AWS, Render, Netlify, DNS or TiDB setting was read with credentials or changed. No migration was run against production and no production data was touched. The only production contact was the read-only `verify-production.sh` (GET and CORS preflight requests only). |
 | Data used in tests | Disposable local MySQL 8.0 and TiDB v8.5.3 containers with random passwords that were never printed; synthetic test data only. |
 
@@ -78,7 +79,7 @@ No functionality was removed. No application behaviour, API, schema or security 
 | N9 | Business | `about-us.jpg` carries the EXIF copyright "Rawpixel Ltd." | Confirm the image licence |
 | N10 | Business | External links could not be checked from this environment (its network blocks them): firstadvisorsinsurance.com, webanddigitalsolutions.ca, the Facebook/Instagram/LinkedIn profiles, the Google Maps embed, and `first-advisor-{loans,mutual-fund,real-estate}.netlify.app` (probably among the eight extra Netlify sites, which are built without this site's security headers) | Click through once; decide whether the extra Netlify sites stay |
 | N11 | Business | `public/sitemap.xml`, `robots.txt` and `src/config/seo.js` use `https://advisor-group-company.netlify.app` | Update if a custom domain is added (E4) |
-| N12 | Repository | Branch protection on `main` is not enabled | **Updated 2026-12-19:** require the always-running checks `required checks passed` (`ci-gate`) and `gitleaks (current tree, blocking)`, plus a review. Do not require the path-filtered workflows directly: a pull request that does not touch their paths would wait for them forever (`docs/confluence/11-ci-cd.md` §11.0) |
+| N12 | Repository | Branch protection on `main` is not enabled | **Done 2026-12-22:** `main` requires `required checks passed` and `gitleaks (current tree, blocking)` (no required review, by the owner's decision). **Earlier note, 2026-12-19:** require the always-running checks `required checks passed` (`ci-gate`) and `gitleaks (current tree, blocking)`, plus a review. Do not require the path-filtered workflows directly: a pull request that does not touch their paths would wait for them forever (`docs/confluence/11-ci-cd.md` §11.0) |
 
 ## 5. Tests and checks (exact commands and results)
 

@@ -95,7 +95,7 @@ gitleaks version 8.21.2; findings are redacted in the log.
 |---|---|
 | Working branch | Short-lived feature branches merged by pull request (`fix/app-level-blockers` was merged; `main` is at `45548bb` on 2026-12-19) |
 | Merge to `main` | By the owner, after CI passes |
-| Branch protection / required checks on `main` | **Not configured** (no protection and no rulesets, checked 2026-12-19; item I8) |
+| Branch protection / required checks on `main` | **Enabled:** required checks `required checks passed` and `gitleaks (current tree, blocking)`; no required reviews (checked 2026-12-22; item I8) |
 | Deployment | Manual or platform-driven (Netlify, Render). AWS deployment is not started |
 
 Recommended (not yet in place):

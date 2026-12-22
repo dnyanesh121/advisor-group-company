@@ -27,8 +27,8 @@ owner/operator, **Dev** = developer.
 - [x] CI: deployment-config workflow; release-artifact workflow (CI + secret scan must pass) — Dev
 - [x] Changes reviewed and merged by the owner: PR #8, merge commit `da37269` on `main` (2026-12-12); Render auto-deployed it — Dev
 - [x] Read-only production verifier `deploy/aws/scripts/verify-production.sh` (23/23 checks pass against the current Render API and Netlify site, 2026-12-12) — Dev
-- [ ] Branch protection on `main` (required CI checks, reviews): **not enabled** (no protection or rulesets, 2026-12-19). Require the checks `required checks passed` (workflow `ci-gate`, always runs and covers the path-filtered workflows) and `gitleaks (current tree, blocking)`; optionally Code Owner review (`.github/CODEOWNERS`). `backend-release` and `frontend-deploy` still refuse a commit without green CI and secret scan — Biz (GitHub settings)
-- [ ] Repository security settings: enable private vulnerability reporting (used by `SECURITY.md`) and Dependabot alerts; Dependabot version updates are configured in `.github/dependabot.yml` — Biz (GitHub settings)
+- [x] Branch protection on `main`: required checks `required checks passed` (workflow `ci-gate`, always runs and covers the path-filtered workflows) and `gitleaks (current tree, blocking)`; force pushes and deletion blocked; no required reviews, by the owner's decision (checked 2026-12-22). `backend-release` and `frontend-deploy` still refuse a commit without green CI and secret scan — Biz (GitHub settings)
+- [x] Repository security settings: private vulnerability reporting (used by `SECURITY.md`), secret scanning, push protection and Dependabot security updates on (checked 2026-12-22); Dependabot version updates are configured in `.github/dependabot.yml` — Biz (GitHub settings)
 - [x] FAQ answers on the service pages written (no placeholder text left in `frontend/src`) — Dev
 - [ ] Legal pages and verified office/contact details: owner to supply; not published unverified — **Biz** content
 - [ ] Real AMFI ARN in `frontend/src/config/regulatory.js` (A2, regulatory) — **Biz**
