@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { addConnectSrc } from '../config/apiCsp.js';
 import {
@@ -18,7 +19,7 @@ import {
   responseHeadersPolicy,
 } from '../config/cloudfrontHeaders.js';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const REPO = join(ROOT, '..');
 const DEPLOY = join(REPO, 'deploy', 'aws');
 const read = (...p) => readFileSync(join(...p), 'utf8');

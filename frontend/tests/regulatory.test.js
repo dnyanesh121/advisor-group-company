@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { AMFI_ARN, isValidArn, amfiDistributorStatement } from '../src/config/regulatory.js';
 import { DISCLAIMER_MF } from '../src/js/Faqdata.js';
 
@@ -33,7 +34,7 @@ test('no placeholder text such as [XXXX] ships in the website source', () => {
       else if (['.js', '.jsx', '.html', '.css'].includes(extname(name)) && /\[X{2,}\]/i.test(readFileSync(full, 'utf8'))) found.push(full);
     }
   };
-  walk(new URL('../src', import.meta.url).pathname);
-  walk(new URL('../public', import.meta.url).pathname);
+  walk(fileURLToPath(new URL('../src', import.meta.url)));
+  walk(fileURLToPath(new URL('../public', import.meta.url)));
   assert.deepEqual(found, []);
 });
