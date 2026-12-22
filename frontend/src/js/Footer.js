@@ -20,11 +20,12 @@ export const businesses = [
   { label: 'Web and Digital', href: '/web-digital' },
 ];
 
+// The pages show the company's official published text (src/js/legal).
 export const legalLinks = [
-  { label: 'Privacy Policy' },
-  { label: 'Disclaimer' },
-  { label: 'Grievance Redressal' },
-  { label: 'Terms of Use' },
+  { label: 'Privacy Policy', href: '/privacy' },
+  { label: 'Grievance Redressal', href: '/grievance' },
+  { label: 'Disclaimer', href: '/disclaimer' },
+  { label: 'Terms of Use', href: '/terms' },
 ];
 
 export const contact = {

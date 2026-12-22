@@ -35,11 +35,14 @@ test('every Quick Link resolves to a defined page route', () => {
   }
 });
 
-test('the four legal links are unchanged (labels only, no destination yet)', () => {
-  assert.deepEqual(legalLinks, [
-    { label: 'Privacy Policy' },
-    { label: 'Disclaimer' },
-    { label: 'Grievance Redressal' },
-    { label: 'Terms of Use' },
-  ]);
+test('the four legal links point at their legal pages (details in tests/legal.test.js)', () => {
+  assert.deepEqual(
+    legalLinks.map((l) => [l.label, ROUTES.get(l.href)]),
+    [
+      ['Privacy Policy', 'Privacy'],
+      ['Grievance Redressal', 'Grievance'],
+      ['Disclaimer', 'Disclaimer'],
+      ['Terms of Use', 'Terms'],
+    ],
+  );
 });

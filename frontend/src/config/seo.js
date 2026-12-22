@@ -58,6 +58,23 @@ export const PAGES = Object.freeze({
     title: `Contact Us | ${SITE_NAME}`,
     description: 'Contact First Advisor Group of Companies: send an enquiry, call us or visit our offices.',
   },
+  // Legal pages: the descriptions only name what the pages contain (src/js/legal).
+  '/privacy': {
+    title: `Privacy Policy | ${SITE_NAME}`,
+    description: 'Privacy Policy of First Advisor Insurance Brokers Pvt. Ltd.',
+  },
+  '/grievance': {
+    title: `Grievance Redressal | ${SITE_NAME}`,
+    description: 'Grievance redressal and contact details of First Advisor Insurance Brokers Pvt. Ltd.',
+  },
+  '/disclaimer': {
+    title: `Disclaimer | ${SITE_NAME}`,
+    description: 'Regulatory disclaimer of First Advisor Insurance Brokers Pvt. Ltd.',
+  },
+  '/terms': {
+    title: `Terms and Conditions | ${SITE_NAME}`,
+    description: 'Terms and Conditions of First Advisor Insurance Brokers Pvt. Ltd.',
+  },
 });
 
 export const NOT_FOUND = Object.freeze({

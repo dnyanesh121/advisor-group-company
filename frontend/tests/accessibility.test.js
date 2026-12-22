@@ -108,7 +108,7 @@ test('B8: a skip link is the first focusable element and targets the main landma
 });
 
 test('B8: every page has exactly one <main>, with the navbar before it and the footer after it', () => {
-  assert.equal(PAGES.length, 12);
+  assert.equal(PAGES.length, 16);
   for (const page of PAGES) {
     const src = jsxNoComments(read(`pages/${page}`));
     assert.equal((src.match(/<main\b/g) || []).length, 0, `${page}: no bare <main> (MainContent renders it)`);
