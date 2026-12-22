@@ -33,7 +33,13 @@ export default function OurServices() {
 
         <div className="services__track" ref={trackRef}>
           {services.map((s) => (
-            <a key={s.id} href={s.href} className="service-card">
+            <a
+              key={s.id}
+              href={s.href}
+              className="service-card"
+              // An external site opens in a new tab, as the hero "Explore Now" button (HeroCta.jsx) does.
+              {...(/^https?:\/\//i.test(s.href) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+            >
               <div className="service-card__img">
                 <img
                   src={s.image}
