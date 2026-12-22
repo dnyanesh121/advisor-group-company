@@ -5,6 +5,7 @@
  * proxy trust, ports, body limits, shutdown timing and production configuration rules.
  */
 
+const { execFileSync, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -14,6 +15,43 @@ const { SHUTDOWN_TIMEOUT_MS } = require('../../src/lib/lifecycle');
 
 const DEPLOY = path.resolve(__dirname, '../../../deploy/aws');
 const read = (rel) => fs.readFileSync(path.join(DEPLOY, rel), 'utf8');
+const REPO = path.resolve(DEPLOY, '../..');
+
+/**
+ * File modes Git records for the files under `dir` (relative to the repository root), e.g.
+ * '100755' for an executable. Git stores the executable bit on every platform, including Windows,
+ * whose file system cannot show it; it is the mode a deployment checks out.
+ */
+function gitModes(dir) {
+  const out = execFileSync('git', ['ls-files', '-s', '--', dir], { cwd: REPO, encoding: 'utf8' });
+  return new Map(
+    out
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [meta, file] = line.split('\t');
+        return [file, meta.split(' ')[0]];
+      }),
+  );
+}
+
+/**
+ * bash for running deployment scripts in tests. Linux and macOS (CI): `bash` from PATH.
+ * Windows: Git for Windows' own bash.exe, found from git's install folder; `bash` from PATH is
+ * not used there because it may be WSL's, which cannot open Windows paths. null when none exists.
+ */
+function findBash() {
+  if (process.platform !== 'win32') return 'bash';
+  try {
+    // e.g. C:/Program Files/Git/mingw64/libexec/git-core -> C:/Program Files/Git
+    const root = path.resolve(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '..', '..', '..');
+    return [path.join(root, 'bin', 'bash.exe'), path.join(root, 'usr', 'bin', 'bash.exe')].find((p) => fs.existsSync(p)) || null;
+  } catch {
+    return null;
+  }
+}
+const BASH = findBash();
+const NO_BASH = 'SKIPPED: bash not found (Windows: install Git for Windows, whose bin\\bash.exe is used; WSL bash is not)';
 
 /** systemd EnvironmentFile format: NAME=value lines; comments only on their own lines. */
 function parseEnvFile(text) {
@@ -121,9 +159,13 @@ describe('deploy/aws configuration', () => {
 
   test('scripts are executable and strict-mode bash', () => {
     const dir = path.join(DEPLOY, 'scripts');
+    const modes = gitModes('deploy/aws/scripts');
     for (const f of fs.readdirSync(dir)) {
       const full = path.join(dir, f);
-      expect([f, (fs.statSync(full).mode & 0o111) !== 0]).toEqual([f, true]);
+      // The mode Git records is the one a deployment checks out: checked on every platform.
+      expect([f, modes.get(`deploy/aws/scripts/${f}`)]).toEqual([f, '100755']);
+      // The checked-out file is executable too (Windows file systems have no executable bit).
+      if (process.platform !== 'win32') expect([f, (fs.statSync(full).mode & 0o111) !== 0]).toEqual([f, true]);
       expect([f, /^#!\/usr\/bin\/env bash\n/.test(fs.readFileSync(full, 'utf8'))]).toEqual([f, true]);
       expect([f, fs.readFileSync(full, 'utf8').includes('set -euo pipefail')]).toEqual([f, true]);
     }
@@ -139,14 +181,23 @@ describe('deploy/aws configuration', () => {
     expect(src).toContain("expected_csp=\"default-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'\"");
   });
 
-  test('verify-production script: the CORS origin is explicit or comes from --frontend, never a bad value', () => {
-    const { spawnSync } = require('node:child_process');
-    const script = path.join(DEPLOY, 'scripts', 'verify-production.sh');
-    const run = (...args) => spawnSync('bash', [script, ...args], { encoding: 'utf8', timeout: 10000 });
-    for (const bad of [['--origin', 'http://www.example.com'], ['--origin', 'https://www.example.com/path'], ['--frontend', 'ftp://x']]) {
-      const r = run('--api', 'https://api.example.invalid', ...bad);
-      expect([bad.join(' '), r.status]).toEqual([bad.join(' '), 2]);
-    }
+  // Runs the script, so it needs bash. Without one (Windows without Git for Windows) it is skipped,
+  // and its name says why; CI on Linux always has bash and always runs it.
+  (BASH ? test : test.skip)(
+    `verify-production script: the CORS origin is explicit or comes from --frontend, never a bad value${BASH ? '' : ` [${NO_BASH}]`}`,
+    () => {
+      // Git for Windows' bash reads C:/... paths; forward slashes avoid backslash escapes.
+      const script = path.join(DEPLOY, 'scripts', 'verify-production.sh').split(path.sep).join('/');
+      const run = (...args) => spawnSync(BASH, [script, ...args], { encoding: 'utf8', timeout: 10000 });
+      for (const bad of [['--origin', 'http://www.example.com'], ['--origin', 'https://www.example.com/path'], ['--frontend', 'ftp://x']]) {
+        const r = run('--api', 'https://api.example.invalid', ...bad);
+        expect([bad.join(' '), r.error]).toEqual([bad.join(' '), undefined]); // bash itself started
+        expect([bad.join(' '), r.status]).toEqual([bad.join(' '), 2]);
+      }
+    },
+  );
+
+  test('verify-production script: no silent Netlify default for the CORS origin', () => {
     const src = read('scripts/verify-production.sh');
     expect(src).toMatch(/^api="" origin="" frontend=""/m); // no silent Netlify default
     expect(src).toContain('WARN  no --origin or --frontend');

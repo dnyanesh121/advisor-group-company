@@ -26,9 +26,12 @@ deploy/**/*.js                  text eol=lf
 deploy/**/*.mjs                 text eol=lf
 deploy/aws/logrotate/fa-api     text eol=lf
 
-# Website headers and redirects published by Netlify (and turned into the CloudFront policy)
+# Website files published by Netlify as-is and compared byte for byte by the frontend tests
+# (_headers and _redirects are also turned into the CloudFront policy)
 frontend/public/_headers        text eol=lf
 frontend/public/_redirects      text eol=lf
+frontend/public/robots.txt      text eol=lf
+frontend/public/sitemap.xml     text eol=lf
 
 # Node version file read by Render
 .nvmrc                          text eol=lf
