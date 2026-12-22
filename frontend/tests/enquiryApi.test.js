@@ -114,7 +114,7 @@ test('W2: timeout, network and server messages say the details are kept and give
   }
   assert.equal(
     MESSAGES.timeout,
-    "We couldn't confirm your enquiry because our server took too long to respond. Your details are still in the form, so you can press Submit again, or call us on 1800-890-9195.",
+    "We couldn't confirm your enquiry because our server took too long to respond. Your details are still in the form. You can try sending your enquiry again, or call us on 1800-890-9195.",
   );
   assert.equal(MESSAGES.network, "We couldn't reach our enquiry service. Your details are still in the form. Please try again in a minute, or call us on 1800-890-9195.");
   assert.equal(

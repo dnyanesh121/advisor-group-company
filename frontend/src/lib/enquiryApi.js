@@ -48,7 +48,7 @@ export const MESSAGES = Object.freeze({
   // enquiry again is safe: the API recognises an identical recent enquiry and never saves it twice.
   unavailable: `Our system is busy right now and your enquiry was not confirmed. Please try again in a minute or call ${HELPLINE}.`,
   // The forms keep every field on any error, so "still in the form" is always true.
-  timeout: `We couldn't confirm your enquiry because our server took too long to respond. Your details are still in the form, so you can press Submit again, or call us on ${HELPLINE}.`,
+  timeout: `We couldn't confirm your enquiry because our server took too long to respond. Your details are still in the form. You can try sending your enquiry again, or call us on ${HELPLINE}.`,
   network: `We couldn't reach our enquiry service. Your details are still in the form. Please try again in a minute, or call us on ${HELPLINE}.`,
   // Shown while a request is still running after SLOW_NOTICE_MS (not an error).
   slow: "Still sending… Our server can take up to a minute to respond if it hasn't been used for a while. Please keep this page open.",
