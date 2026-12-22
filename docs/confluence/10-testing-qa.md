@@ -31,7 +31,7 @@
 | Backend unit + API (`npm test`) | Local, no database | 342 / 342 passed (21 suites) |
 | Backend integration | Local MySQL 8.0 (disposable) | 280 / 280 passed (14 suites) |
 | Backend on TiDB v8.5.3 (disposable, local) | Docker | 596 passed, 12 failed of 608 (run before the 14 `deploy/aws` file tests were added; they need no database). The 12 failures are known TiDB differences (CHECK constraints, `EXPLAIN` output, DATETIME metadata, rollback tests) and fail identically on `3353a37`. All new lockout and deactivation tests pass on TiDB. |
-| Backend `npm audit --omit=dev --audit-level=high` | Local | 0 vulnerabilities (full audit: 18 moderate, development-only, in the Jest tool chain) |
+| Backend `npm audit --omit=dev --audit-level=high` | Local | 0 vulnerabilities (full audit also 0 since the `glob` / `minimatch` overrides, page 16 item A12) |
 | Frontend tests | Local | **34 / 34 passed** |
 | Frontend lint | Local | 0 errors, 7 warnings (unchanged) |
 | Frontend build with the Render URL; `dist/_headers` = `public/_headers` | Local | Passed |
@@ -119,4 +119,4 @@ $env:VITE_API_URL = "https://advisor-group-mysql-api.onrender.com"; npm run buil
 - There is no automated end-to-end browser test of the website forms.
 - No load or performance test has been run.
 - Compatibility with the production TiDB Cloud cluster version is not tested (local TiDB v8.5.1 and v8.5.3 only; production version unconfirmed).
-- 7 frontend lint warnings and 18 moderate dev-only backend audit findings remain (page 16).
+- Frontend lint warnings (A11) and the dev-only backend audit findings (A12) are resolved (page 16).
