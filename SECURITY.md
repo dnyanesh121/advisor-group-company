@@ -6,8 +6,7 @@ Please report security problems **privately**, never in a public issue, pull req
 discussion.
 
 - Use GitHub's private vulnerability reporting: the repository's **Security** tab →
-  **Report a vulnerability**. (The repository owner must have enabled it under
-  Settings → Code security → Private vulnerability reporting.)
+  **Report a vulnerability** (enabled for this repository).
 - If that button is not available, open a public issue titled only "Security contact request",
   with **no details**, and the maintainer will reply with a private channel.
 

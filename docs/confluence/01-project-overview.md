@@ -77,10 +77,10 @@ The legacy MongoDB backend has been **retired and removed** from the repository.
 | AWS deployment (EC2, nginx, HTTPS) | **Prepared, not deployed:** configuration, scripts, CI and runbooks ready and rehearsed locally; no AWS resources exist | Page 14 |
 | Production database verification (grants, migration state, backups) | Pending | Page 16, items I3–I5 |
 | AMFI ARN on the public website | Placeholder removed; the business must supply the number | Page 16, item A2 |
-| FAQ answers (currently "Lorem ipsum") | The business must supply the content | Page 16, item A15 |
+| FAQ answers on the service pages | **Done:** no placeholder text left | Page 16, item A15 |
 | Handling of enquiries assigned to a deactivated admin | Product decision pending (the deactivation audit row now counts them) | Page 16, item A1 |
-| Branch protection on `main` | Not configured | Page 16, item I8 |
-| Merge of `fix/app-level-blockers` into `main` | Awaiting approval | Page 15 |
+| Branch protection on `main` | **Enabled** with the two required checks (2026-12-22) | Page 16, item I8 |
+| Merge of `fix/app-level-blockers` into `main` | **Done** (`main` contains it) | Page 15 |
 
 ## 1.7 Key design decisions (from the code)
 

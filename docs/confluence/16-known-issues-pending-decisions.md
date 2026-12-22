@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Documented commit | `3353a37`; status column updated for the AWS-readiness changes of 2026-12-12, the Amazon RDS decision of 2026-12-17 and `main` at `45548bb` and `c72d012` (2026-12-19) |
+| Documented commit | `3353a37`; status column updated for the AWS-readiness changes of 2026-12-12, the Amazon RDS decision of 2026-12-17 and `main` at `45548bb` and `c72d012` (2026-12-19); repository settings and I17 rechecked on `main` at `4ccc94f` (2026-12-22) |
 | Sources | Readiness audit findings, `backend-mysql/docs/DEPLOYMENT_AWS.md` §12 (decision register), `backend-mysql/docs/GO_LIVE_PRODUCTION.md`, source inspection |
 
 Legend: **Owner** = who must act or decide. Nothing on this page has been changed in production.
@@ -38,7 +38,7 @@ Legend: **Owner** = who must act or decide. Nothing on this page has been change
 | **I5** | Fresh RDS initialisation: 4 migrations (schema + reference data), `app-grants.sql`, first super-admin. TiDB checks no longer needed (test data, not migrated) | Rehearsed on MySQL 8.4.13 (2026-12-17); not run on AWS | Operator |
 | **I6** | Monitoring and alerting (CloudWatch, external health check) | Not configured | Operator |
 | **I7** | AWS decisions AWS-1 … AWS-13 (page 14) | Open | Owner |
-| **I8** | Branch protection and required status checks on `main` | **Not enabled** (no protection and no rulesets, 2026-12-19). Prepared: the always-running `ci-gate` workflow, whose check `required checks passed` waits for every workflow run on the commit, so it can be the one required check despite path filters. Owner to require it together with `gitleaks (current tree, blocking)`, and optionally Code Owner review (`.github/CODEOWNERS`) | Owner |
+| **I8** | Branch protection and required status checks on `main` | **Done** (checked 2026-12-22): `main` is protected and requires the checks `required checks passed` (`ci-gate`) and `gitleaks (current tree, blocking)`; force pushes and branch deletion are blocked. Required approving reviews: 0, Code Owner review not required and administrators not included, by the owner's decision. Branches need not be up to date before merging | Closed |
 | **I9** | Render and Netlify settings (environment variables, build settings) are not version-controlled | Cannot be audited from the repository | Owner |
 | **I10** | Rate limits use in-memory storage: the API must run as exactly one process. Limits reset on restart | Accepted design; revisit if scaling out | Development |
 | **I11** | Single EC2 instance: a release restart gives a few seconds of 502 | Accepted for planned setup | Owner |
@@ -46,8 +46,8 @@ Legend: **Owner** = who must act or decide. Nothing on this page has been change
 | **I13** | gitleaks' default rules do not detect the old `backend/.env` (`MONGO_URI`) in history; a clean scan does not close I4 | Known scanner gap | Owner |
 | **I14** | Least-privilege RDS accounts (`deploy/aws/sql/db-users.sql` + `app-grants.sql`); the RDS master never used by the app (DB-1). The TiDB credentials Render uses are rotated or removed at Render retirement | Prepared; not created | Owner |
 | **I15** | AWS deployment files prepared and rehearsed locally only; never run on a real EC2 instance | Direct production: zero-traffic validation on the production instance before the Netlify switch (`GO_LIVE_PRODUCTION.md`) | Operator |
-| **I16** | Repository security settings: private vulnerability reporting is **off** (`SECURITY.md` asks reporters to use it) and Dependabot alerts are **off**; secret scanning and push protection are on | Owner to enable both in GitHub settings | Owner |
-| **I17** | Render cold start: on 2026-12-19 the first `/health` request after a quiet period took about 12 s, later requests 0.3–0.5 s. This looks like the service being suspended when idle (some Render plans do this); the plan could not be checked from the repository | A visitor's first enquiry after a quiet period may wait several seconds. Owner to check the Render plan; no change is needed if AWS replaces Render soon | Owner |
+| **I16** | Repository security settings | **Done** (checked 2026-12-22): private vulnerability reporting, secret scanning, push protection and Dependabot security updates are on (security updates require Dependabot alerts). The alert lists themselves cannot be read from the development session | Closed |
+| **I17** | Render cold start | **Explained 2026-12-22:** the owner confirmed the Render service is on the **Free** plan, which suspends the service after about 15 minutes without traffic; the first request then takes 11–13 s (measured 2026-12-19 and 2026-12-22), later requests 0.3–0.5 s. Mitigated in the website by PR #28 (enquiry forms wait up to 60 s, show a "Still sending…" notice after 8 s, never retry automatically and keep the entered details on any error). Render is not upgraded: AWS replaces it (owner decision) | Accepted until the AWS cutover | Owner |
 
 ## 16.3 Documentation inconsistencies
 
@@ -81,4 +81,4 @@ Legend: **Owner** = who must act or decide. Nothing on this page has been change
 | A15 | Real FAQ content: **done** (all 30 answers written, general information only) | – |
 | A1, A2, A5, A9, A13, A14 | Business decisions above | Before or soon after go-live |
 | Merge | Merge `fix/app-level-blockers` (`3353a37`) into `main` | **Done** (`main` contains it; the AWS hardening was merged as `45548bb`) |
-| I8 / I16 | Branch protection with the required checks; private vulnerability reporting; Dependabot alerts | Before the AWS cutover |
+| I8 / I16 | Branch protection with the required checks; private vulnerability reporting; Dependabot alerts | **Done** (2026-12-22) |
