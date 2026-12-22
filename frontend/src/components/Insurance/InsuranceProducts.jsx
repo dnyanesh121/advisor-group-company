@@ -7,13 +7,14 @@ import mobilityIcon from "../../assets/InsuranceIcons/Mobility.png";
 import termIcon from "../../assets/InsuranceIcons/TermIcon.png";
 import businessIcon from "../../assets/InsuranceIcons/BusinessIcon.png";
 
+// Informational cards only: there are no product pages yet, so the cards are not links.
 const PRODUCTS = [
-  { title: "Health", icon: healthIcon, link: "/insurance/health" },
-  { title: "Travel", icon: travelIcon, link: "/insurance/travel" },
-  { title: "Home", icon: homeIcon, link: "/insurance/home" },
-  { title: "Mobility", icon: mobilityIcon, link: "/insurance/mobility" },
-  { title: "Term", icon: termIcon, link: "/insurance/term" },
-  { title: "Business", icon: businessIcon, link: "/insurance/business" },
+  { title: "Health", icon: healthIcon },
+  { title: "Travel", icon: travelIcon },
+  { title: "Home", icon: homeIcon },
+  { title: "Mobility", icon: mobilityIcon },
+  { title: "Term", icon: termIcon },
+  { title: "Business", icon: businessIcon },
 ];
 
 const InsuranceProducts = ({ products = PRODUCTS }) => {
@@ -25,7 +26,7 @@ const InsuranceProducts = ({ products = PRODUCTS }) => {
 
       <div className="ins-products__grid">
         {products.map(({ title, icon }) => (
-          <a key={title} className="ins-card">
+          <div key={title} className="ins-card">
             <span className="ins-card__title">{title}</span>
             <img src={icon} alt="" className="ins-card__icon" />
             {/* <span className="ins-card__arrow" aria-hidden="true">
@@ -33,7 +34,7 @@ const InsuranceProducts = ({ products = PRODUCTS }) => {
                 <path d="M2 1l3 3-3 3" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </span> */}
-          </a>
+          </div>
         ))}
       </div>
     </section>

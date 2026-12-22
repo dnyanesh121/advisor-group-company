@@ -50,8 +50,21 @@ const all = rules['/*'] || {};
 const csp = parseCsp(all['content-security-policy'] || '');
 const src = sourceFiles(join(root, 'src')).map((f) => readFileSync(f, 'utf8')).join('\n');
 
-test('_headers applies one header block to every path', () => {
-  assert.deepEqual(Object.keys(rules), ['/*']);
+test('_headers has the security block for every path and only a cache block for /assets/*', () => {
+  assert.deepEqual(Object.keys(rules), ['/*', '/assets/*']);
+  assert.deepEqual(rules['/assets/*'], { 'cache-control': 'public, max-age=31536000, immutable' });
+  // Every other file (index.html, robots.txt, sitemap.xml, ...) keeps Netlify's revalidating default.
+  assert.equal(all['cache-control'], undefined);
+});
+
+test('only content-hashed Vite output lives in /assets/, so the immutable cache is safe', () => {
+  // Default Vite names: assets/[name]-[hash][extname]. A config that renames them, moves
+  // them, or a public/assets folder (copied without hashes) would break that.
+  const vite = readFileSync(join(root, 'vite.config.js'), 'utf8');
+  for (const option of ['assetsDir', 'assetFileNames', 'entryFileNames', 'chunkFileNames', 'publicDir']) {
+    assert.ok(!vite.includes(option), `vite.config.js sets ${option}`);
+  }
+  assert.ok(!readdirSync(join(root, 'public')).includes('assets'), 'public/assets would be cached without hashes');
 });
 
 test('baseline security headers are set', () => {
