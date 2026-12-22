@@ -165,6 +165,23 @@ npm run admin:create   # interactive; password typed at a hidden prompt, never a
 Further users are created by a super_admin through `POST /api/v1/admin/users` with a
 temporary password that must be changed at first login (AS9).
 
+## Emergency: end every admin session
+
+For a suspected break-in or a leaked session cookie (decision AWS-13; who may run it and when
+is still the owner's decision):
+
+```bash
+npm run sessions:revoke-all                                                  # dry run: counts only
+npm run sessions:revoke-all -- --confirm-revoke-all-sessions=<database name>  # ends every session
+```
+
+The confirmed run ends every session that is not yet revoked, in one transaction, and writes
+one audit row (`auth.sessions_revoked_all`, counts only). Each admin is signed out on their
+next request and must log in again; accounts, passwords and roles are not changed, so rotate
+any exposed password separately. A wrong or empty confirmation is refused before connecting.
+On the planned AWS server run it like the other commands:
+`sudo /opt/fa-api/bin/fa-api-run npm run sessions:revoke-all`.
+
 ## Tests
 
 Integration tests need a **disposable** MySQL 8 database whose name ends in `_test`

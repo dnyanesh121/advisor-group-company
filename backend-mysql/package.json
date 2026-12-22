@@ -18,6 +18,7 @@
     "test:integration": "jest --selectProjects integration --runInBand",
     "test:ci": "jest --runInBand --coverage",
     "admin:create": "node scripts/create-admin.js",
+    "sessions:revoke-all": "node scripts/revoke-all-sessions.js",
     "check:config": "node scripts/check-config.js"
   },
   "dependencies": {

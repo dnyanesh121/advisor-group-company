@@ -122,4 +122,4 @@ Policy: **never roll back a migration in production as a routine step.**
 | Website shows "can't reach our server" | `VITE_API_URL` in the build; CSP `connect-src`; CORS origin list |
 | 403 `ORIGIN_NOT_ALLOWED` on enquiries | Website origin missing from `CORS_PUBLIC_ORIGINS` |
 
-Suspected credential exposure: rotate the affected credential **with owner approval**, re-render `secrets.env`, restart, verify. Emergency revocation of all admin sessions has not been designed (decision AWS-13).
+Suspected credential exposure: rotate the affected credential **with owner approval**, re-render `secrets.env`, restart, verify. To end every admin session at once: `sudo /opt/fa-api/bin/fa-api-run npm run sessions:revoke-all` (dry run), then the same with `-- --confirm-revoke-all-sessions=<database name>`; it does not change passwords, so rotate an exposed password separately. Who may run it and when is decision AWS-13.
