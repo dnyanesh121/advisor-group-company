@@ -8,6 +8,16 @@
 #   fonts.gstatic.com     Google Fonts font files
 #   maps.google.com, www.google.com  Google Maps embed on the Contact Us page (frame)
 #   advisor-group-mysql-api.onrender.com  enquiry API (POST /api/contact)
+#
+# Caching: Vite writes only content-hashed files (name-<hash>.js/.css/.png...) to /assets/, so
+# a changed file always gets a new URL and those are cached for one day. Netlify matches
+# paths, not extensions, so the rule covers all of /assets/; index.html, robots.txt,
+# sitemap.xml and every other file keep Netlify's default (revalidate on every request).
+# Not a year / immutable: Netlify adds this header to every response under /assets/, also
+# the 404 for a missing file (_redirects), and a wrongly cached 404 must expire soon (for
+# example after a rollback brings an old file back).
+# Netlify applies every matching block, so /assets/* files also get all headers of /*.
+# The AWS build sets the same Cache-Control as S3 object metadata (deploy-frontend.sh).
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self' https://advisor-group-mysql-api.onrender.com; frame-src https://maps.google.com https://www.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'none'; manifest-src 'self'; upgrade-insecure-requests
   X-Frame-Options: DENY
@@ -16,3 +26,6 @@
   Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), browsing-topics=()
   Cross-Origin-Opener-Policy: same-origin
   Strict-Transport-Security: max-age=31536000
+
+/assets/*
+  Cache-Control: public, max-age=86400

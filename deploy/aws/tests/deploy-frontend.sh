@@ -34,8 +34,8 @@ run "${base[@]}" --site https://www.example.com
 if ((rc == 0)); then ok "publish: exit 0"; else bad "publish: exit $rc"; cat "$work/out"; fi
 mapfile -t calls <"$AWS_LOG"
 [[ "${#calls[@]}" -eq 5 ]] && ok "publish: 5 aws calls" || bad "publish: ${#calls[@]} aws calls"
-[[ "${calls[0]}" == "s3 sync $dist/assets s3://fa-website-prod-123456789012/assets "*"--cache-control public, max-age=31536000, immutable" ]] \
-  && ok "publish: assets first, immutable, no --delete" || bad "publish: call 1: ${calls[0]}"
+[[ "${calls[0]}" == "s3 sync $dist/assets s3://fa-website-prod-123456789012/assets "*"--cache-control public, max-age=86400" ]] \
+  && ok "publish: assets first, cached one day, no --delete" || bad "publish: call 1: ${calls[0]}"
 [[ "${calls[0]}" != *--delete* ]] || bad "publish: assets must not be deleted"
 [[ "${calls[1]}" == "s3 sync $dist s3://fa-website-prod-123456789012 "*"--delete --exclude assets/* --exclude index.html --exclude _headers --exclude _redirects --cache-control public, max-age=0, must-revalidate" ]] \
   && ok "publish: other files second, revalidated, _headers/_redirects excluded" || bad "publish: call 2: ${calls[1]}"

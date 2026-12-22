@@ -1,7 +1,8 @@
 // CloudFront response headers policy for the website on S3 + CloudFront, generated from the
 // same public/_headers file Netlify uses, so the two hosts can never drift apart.
 //
-// - Input: the text of a Netlify _headers file with exactly one block, "/*". For the AWS build
+// - Input: the text of a Netlify _headers file with one block, "/*", plus optionally the
+//   "/assets/*" Cache-Control block (see ASSETS_PATH below; ignored here). For the AWS build
 //   that is dist/_headers, which already has the API origin in connect-src (config/apiCsp.js).
 // - Output: a ResponseHeadersPolicyConfig object for
 //   `aws cloudfront create-response-headers-policy` / `update-response-headers-policy`.
@@ -62,6 +63,21 @@ function parseHsts(value) {
   return out;
 }
 
+// The one other block allowed: one-day caching of the content-hashed files in /assets/.
+// It is not part of the response headers policy: on AWS, deploy-frontend.sh sets the same
+// Cache-Control as S3 object metadata when it uploads assets/.
+export const ASSETS_PATH = '/assets/*';
+export const ASSETS_CACHE_CONTROL = 'public, max-age=86400';
+
+function checkAssetsCacheBlock(rules) {
+  const block = rules[ASSETS_PATH];
+  if (!block) return;
+  const ok = block.length === 1 && block[0][0].toLowerCase() === 'cache-control' && block[0][1] === ASSETS_CACHE_CONTROL;
+  if (!ok) {
+    throw new Error(`cloudfrontHeaders: ${ASSETS_PATH} may only set "Cache-Control: ${ASSETS_CACHE_CONTROL}"`);
+  }
+}
+
 /**
  * Builds the ResponseHeadersPolicyConfig. `name` is the policy name in the AWS account.
  * Override is true everywhere: CloudFront replaces whatever the S3 origin sends.
@@ -69,7 +85,8 @@ function parseHsts(value) {
 export function responseHeadersPolicy(headersText, { name, comment } = {}) {
   if (!name || !/^[A-Za-z0-9_-]{1,128}$/.test(name)) throw new Error('cloudfrontHeaders: invalid policy name');
   const rules = parseNetlifyHeaders(headersText);
-  const paths = Object.keys(rules);
+  checkAssetsCacheBlock(rules);
+  const paths = Object.keys(rules).filter((p) => p !== ASSETS_PATH);
   if (paths.length !== 1 || paths[0] !== '/*') {
     throw new Error(`cloudfrontHeaders: expected exactly one "/*" block, found: ${paths.join(', ') || 'none'}`);
   }

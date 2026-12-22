@@ -54,19 +54,7 @@
   background: #fff;
   border-radius: 10px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
-  text-decoration: none;
   color: #111;
-  transition: box-shadow 0.2s ease, transform 0.2s ease;
-}
-
-.ins-card:hover {
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
-  transform: translateY(-2px);
-}
-
-.ins-card:focus-visible {
-  outline: 2px solid var(--brand-navy, #0b3a8a);
-  outline-offset: 2px;
 }
 
 .ins-card__title {

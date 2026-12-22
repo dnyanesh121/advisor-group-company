@@ -9,7 +9,14 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
 import { addConnectSrc } from '../config/apiCsp.js';
-import { CSP_MAX_LENGTH, cspOf, parseNetlifyHeaders, responseHeadersPolicy } from '../config/cloudfrontHeaders.js';
+import {
+  ASSETS_CACHE_CONTROL,
+  ASSETS_PATH,
+  CSP_MAX_LENGTH,
+  cspOf,
+  parseNetlifyHeaders,
+  responseHeadersPolicy,
+} from '../config/cloudfrontHeaders.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const REPO = join(ROOT, '..');
@@ -67,6 +74,16 @@ test('the committed example policy is the generator output for an AWS API origin
   assert.match(cspOf(text), /connect-src 'self' https:\/\/advisor-group-mysql-api\.onrender\.com https:\/\/<api-domain>;/);
 });
 
+test('the /assets/* cache block is left to S3 metadata: same policy with or without it, same value as deploy-frontend.sh', () => {
+  const opts = { name: 'fa-website-security-headers' };
+  const rules = parseNetlifyHeaders(HEADERS);
+  assert.deepEqual(rules[ASSETS_PATH], [['Cache-Control', ASSETS_CACHE_CONTROL]]);
+  const withoutAssets = HEADERS.replace(/\n\/assets\/\*\n[^\n]*\n?$/, '\n');
+  assert.equal(parseNetlifyHeaders(withoutAssets)[ASSETS_PATH], undefined);
+  assert.deepEqual(responseHeadersPolicy(HEADERS, opts), responseHeadersPolicy(withoutAssets, opts));
+  assert.ok(read(DEPLOY, 'scripts', 'deploy-frontend.sh').includes(`sync "$dist/assets" "\${dest}/assets" --no-progress --only-show-errors \\\n  --cache-control '${ASSETS_CACHE_CONTROL}'`));
+});
+
 test('CSP stays inside the CloudFront limit, with room for a long API origin', () => {
   const { text } = addConnectSrc(HEADERS, `https://${'a'.repeat(63)}.${'b'.repeat(63)}.example.com`);
   assert.ok(cspOf(text).length <= CSP_MAX_LENGTH, `CSP is ${cspOf(text).length} characters`);
@@ -75,7 +92,13 @@ test('CSP stays inside the CloudFront limit, with room for a long API origin', (
 
 test('generator refuses what CloudFront could not serve faithfully', () => {
   const opts = { name: 'fa-website-security-headers' };
-  assert.throws(() => responseHeadersPolicy(`${HEADERS}\n/assets/*\n  Cache-Control: no-store\n`, opts), /exactly one/);
+  const onlyAll = `/*\n  X-Frame-Options: DENY\n`;
+  assert.throws(() => responseHeadersPolicy(`${onlyAll}/other/*\n  Cache-Control: no-store\n`, opts), /exactly one/);
+  assert.throws(() => responseHeadersPolicy(`${onlyAll}/assets/*\n  Cache-Control: no-store\n`, opts), /may only set/);
+  assert.throws(
+    () => responseHeadersPolicy(`${onlyAll}/assets/*\n  Cache-Control: ${ASSETS_CACHE_CONTROL}\n  X-Frame-Options: DENY\n`, opts),
+    /may only set/,
+  );
   assert.throws(() => responseHeadersPolicy(`/*\n  X-Unknown: 1\n`, opts), /no CloudFront mapping for X-Unknown/);
   assert.throws(() => responseHeadersPolicy(`/*\n  X-Frame-Options: ALLOW-FROM https://a.example\n`, opts), /X-Frame-Options/);
   assert.throws(() => responseHeadersPolicy(`/*\n  Strict-Transport-Security: includeSubDomains\n`, opts), /max-age/);
