@@ -110,6 +110,10 @@ test('CSP lets the enquiry forms reach the production API, and nothing else cros
   assert.deepEqual(csp['connect-src'], ["'self'", API_ORIGIN]);
 });
 
-test('the SPA fallback in _redirects is unchanged', () => {
-  assert.equal(readFileSync(join(root, 'public', '_redirects'), 'utf8').trim(), '/*    /index.html   200');
+test('_redirects: missing /assets/ files are a 404, then the unchanged SPA fallback', () => {
+  // Order matters: Netlify uses the first matching rule for a path that is not a file.
+  assert.deepEqual(readFileSync(join(root, 'public', '_redirects'), 'utf8').trim().split('\n'), [
+    '/assets/*    /404.html     404',
+    '/*    /index.html   200',
+  ]);
 });
