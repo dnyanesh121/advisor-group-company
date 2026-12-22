@@ -1,0 +1,68 @@
+/* Legal pages (/privacy, /grievance, /disclaimer, /terms): components/common/LegalDocument.jsx.
+   Text-only layout: one readable column; the top padding clears the fixed navbar (as .notfound). */
+.legal {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 120px 20px 72px;
+  font-size: 15px;
+  line-height: 1.75;
+  overflow-wrap: anywhere; /* long e-mail addresses and URLs wrap on narrow screens */
+}
+
+.legal h1 {
+  color: var(--brand-navy);
+  font-size: clamp(26px, 4vw, 36px);
+  line-height: 1.25;
+  margin-bottom: 8px;
+}
+
+.legal__meta {
+  color: #4b5563; /* 7.56:1 on white (WCAG AA) */
+  font-size: 13.5px;
+  padding-bottom: 20px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.legal__section + .legal__section {
+  margin-top: 28px;
+}
+
+.legal h2 {
+  color: var(--brand-navy);
+  font-size: clamp(18px, 2.4vw, 21px);
+  line-height: 1.35;
+  margin-bottom: 10px;
+}
+
+.legal p + p,
+.legal p + ul,
+.legal ul + p {
+  margin-top: 12px;
+}
+
+.legal ul {
+  padding-left: 22px;
+}
+
+.legal li + li {
+  margin-top: 6px;
+}
+
+.legal a {
+  color: var(--brand-navy);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.legal a:focus-visible {
+  outline: 2px solid var(--brand-navy);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .legal {
+    padding: 96px 16px 56px;
+    font-size: 14.5px;
+  }
+}

@@ -5,7 +5,7 @@ export const legalText = [
 
 export const quickLinks = [
   { label: 'Home', href: '/' },
-  // { label: 'About Us', href: '#' },
+  { label: 'About Us', href: '/about' },
   // { label: 'Awards and Recognition', href: '#' },
   { label: 'Events', href: '/event-news' },
   { label: 'Careers', href: '/career' },
@@ -20,11 +20,12 @@ export const businesses = [
   { label: 'Web and Digital', href: '/web-digital' },
 ];
 
+// The pages show the company's official published text (src/js/legal).
 export const legalLinks = [
-  { label: 'Privacy Policy' },
-  { label: 'Disclaimer' },
-  { label: 'Grievance Redressal' },
-  { label: 'Terms of Use' },
+  { label: 'Privacy Policy', href: '/privacy' },
+  { label: 'Grievance Redressal', href: '/grievance' },
+  { label: 'Disclaimer', href: '/disclaimer' },
+  { label: 'Terms of Use', href: '/terms' },
 ];
 
 export const contact = {
