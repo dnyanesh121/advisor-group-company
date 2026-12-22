@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import '../css/Contact.css';
-import { submitEnquiry } from '../lib/enquiryApi';
+import { MESSAGES, submitEnquiry } from '../lib/enquiryApi';
+import { startSlowNotice } from '../lib/slowNotice';
 import {
   FIX_FIELDS_MESSAGE,
   LIMITS,
@@ -27,7 +28,7 @@ export default function ContactUs({ defaultInterest = '' }) {
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState({});
   const [sending, setSending] = useState(false);
-  const [status, setStatus] = useState({ type: 'idle', text: '' }); // idle | success | error
+  const [status, setStatus] = useState({ type: 'idle', text: '' }); // idle | info | success | error
   const inFlight = useRef(false);
 
 const handleChange = (e) => {
@@ -68,6 +69,9 @@ const handleSubmit = async (e) => {
   inFlight.current = true;
   setSending(true);
   setStatus({ type: 'idle', text: '' });
+  // A slow answer (the API waking up) gets an explanation instead of silence; the result
+  // below replaces it. The form fields are left as they are until a confirmed success.
+  const cancelSlowNotice = startSlowNotice(() => setStatus({ type: 'info', text: MESSAGES.slow }));
 
   try {
     const result = await submitEnquiry(normaliseEnquiry(form));
@@ -88,6 +92,7 @@ const handleSubmit = async (e) => {
       }
     }
   } finally {
+    cancelSlowNotice();
     inFlight.current = false;
     setSending(false);
   }

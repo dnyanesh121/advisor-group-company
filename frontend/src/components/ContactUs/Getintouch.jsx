@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
-import { submitEnquiry } from '../../lib/enquiryApi';
+import { MESSAGES, submitEnquiry } from '../../lib/enquiryApi';
+import { startSlowNotice } from '../../lib/slowNotice';
 import {
   FIX_FIELDS_MESSAGE,
   LIMITS,
@@ -67,6 +68,7 @@ export default function GetInTouch({
   const [status, setStatus] = useState('idle'); // idle | sending | success | error
   const [sentName, setSentName] = useState('');
   const [errorText, setErrorText] = useState(GENERIC_ERROR);
+  const [slow, setSlow] = useState(false); // still sending after SLOW_NOTICE_MS
   const [errors, setErrors] = useState({});
   const inFlight = useRef(false);
 
@@ -105,6 +107,9 @@ export default function GetInTouch({
 
     inFlight.current = true;
     setStatus('sending');
+    // A slow answer (the API waking up) gets an explanation instead of silence. The form
+    // fields are left as they are until a confirmed success.
+    const cancelSlowNotice = startSlowNotice(() => setSlow(true));
     try {
       const values = normaliseEnquiry(form);
       await onSubmit(values);
@@ -122,6 +127,8 @@ export default function GetInTouch({
         setStatus('error');
       }
     } finally {
+      cancelSlowNotice();
+      setSlow(false);
       inFlight.current = false;
     }
   };
@@ -228,6 +235,7 @@ export default function GetInTouch({
             <p className={`gt__status gt__status--${status}`} role="status" aria-live="polite">
               {status === 'success' &&
                 `Thank you${sentName ? `, ${sentName}` : ''}! We’ve received your enquiry. Our team will contact you shortly.`}
+              {status === 'sending' && slow && MESSAGES.slow}
               {status === 'error' && errorText}
             </p>
           </div>

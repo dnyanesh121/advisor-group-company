@@ -1,7 +1,7 @@
 // Shared enquiry API client. Fake HTTP only: these tests never contact a server.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createEnquiryClient, MESSAGES, normalizeBaseUrl } from '../src/lib/enquiryApi.js';
+import { createEnquiryClient, MESSAGES, normalizeBaseUrl, REQUEST_TIMEOUT_MS, SLOW_NOTICE_MS } from '../src/lib/enquiryApi.js';
 
 const silent = { error() {} };
 const fake = (respond) => {
@@ -81,4 +81,48 @@ test('429: the fixed rate-limit message is always shown; the server message is i
     assert.equal(r.message, MESSAGES.rateLimit);
     assert.deepEqual(r.fieldErrors, []);
   }
+});
+
+// ---------------------------------------------------------------- W2: slow API (Render cold start)
+
+test('W2: the request waits up to 60 s by default, and the slow notice comes after 8 s', async () => {
+  assert.equal(REQUEST_TIMEOUT_MS, 60000);
+  assert.equal(SLOW_NOTICE_MS, 8000);
+  const http = fake(() => ({ status: 201, data: { success: true, data: { id: 'abc' } } }));
+  await client(http).submitEnquiry(BODY);
+  assert.equal(http.calls[0][2].timeout, 60000);
+});
+
+test('W2: a timeout, a network error or a 5xx is reported once and never retried automatically', async () => {
+  for (const respond of [
+    () => { throw Object.assign(new Error('x'), { code: 'ECONNABORTED' }); },
+    () => { throw Object.assign(new Error('x'), { code: 'ERR_NETWORK' }); },
+    () => ({ status: 502, data: '<html>Bad Gateway</html>' }),
+  ]) {
+    const http = fake(respond);
+    const r = await client(http).submitEnquiry(BODY);
+    assert.equal(r.ok, false);
+    assert.equal(http.calls.length, 1, 'exactly one request');
+  }
+});
+
+test('W2: timeout, network and server messages say the details are kept and give the helpline', () => {
+  for (const key of ['timeout', 'network', 'server']) {
+    assert.match(MESSAGES[key], /Your details are still in the form/, key);
+    assert.match(MESSAGES[key], /call us on 1800-890-9195\.$/, key);
+    assert.doesNotMatch(MESSAGES[key], /internet connection|check your connection/, `${key} must not blame the visitor`);
+  }
+  assert.equal(
+    MESSAGES.timeout,
+    "We couldn't confirm your enquiry because our server took too long to respond. Your details are still in the form. You can try sending your enquiry again, or call us on 1800-890-9195.",
+  );
+  assert.equal(MESSAGES.network, "We couldn't reach our enquiry service. Your details are still in the form. Please try again in a minute, or call us on 1800-890-9195.");
+  assert.equal(
+    MESSAGES.server,
+    'Something went wrong on our side and your enquiry was not confirmed. Your details are still in the form. Please try again in a minute, or call us on 1800-890-9195.',
+  );
+  assert.equal(
+    MESSAGES.slow,
+    "Still sending… Our server can take up to a minute to respond if it hasn't been used for a while. Please keep this page open.",
+  );
 });
