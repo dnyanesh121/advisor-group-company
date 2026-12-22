@@ -5,7 +5,7 @@ export const legalText = [
 
 export const quickLinks = [
   { label: 'Home', href: '/' },
-  // { label: 'About Us', href: '#' },
+  { label: 'About Us', href: '/about' },
   // { label: 'Awards and Recognition', href: '#' },
   { label: 'Events', href: '/event-news' },
   { label: 'Careers', href: '/career' },
