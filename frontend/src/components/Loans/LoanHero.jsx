@@ -1,5 +1,5 @@
 import PageHero from '../common/PageHero';
-import heroImg from '../../assets/BannerImg/Loan.png';
+import heroImg from '../../assets/BannerImg/Loan.webp';
 
 const LoanHero = () => (
  <PageHero

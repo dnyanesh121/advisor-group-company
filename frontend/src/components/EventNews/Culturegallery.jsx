@@ -1,14 +1,14 @@
 import '../../css/EventNews/Culturegallery.css';
 // 👇 apni images ke sahi path daalo
-import cricketImg from '../../assets/EventNews/cricket.png';
+import cricketImg from '../../assets/EventNews/cricket.webp';
 import festivalsImg from '../../assets/EventNews/festivals.png';
 import womensDayImg from '../../assets/EventNews/womens-day.png';
 import teamImg from '../../assets/EventNews/team-activities.png';
 import expansionImg from '../../assets/EventNews/expansion.png';
-import yogaImg from '../../assets/EventNews/yoga-day.png';
-import creativeWorkspace from "../../assets/EventNews/creative-workspace.png";
+import yogaImg from '../../assets/EventNews/yoga-day.webp';
+import creativeWorkspace from "../../assets/EventNews/creative-workspace.webp";
 import advisorDay from "../../assets/EventNews/advisor-day.png";
-import training from "../../assets/EventNews/training.png"
+import training from "../../assets/EventNews/training.webp"
 
 // Naya card add karna ho to bas yahan ek object jod do (href optional hai)
 const ITEMS = [

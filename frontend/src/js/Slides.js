@@ -1,9 +1,9 @@
 // Slide images: apni banner images (bina text wali) src/assets/ me rakho
-import MutualFundImg from '../assets/BannerImg/MutualFunds.png';
-import InsuranceImg from "../assets/BannerImg/Insurance.png";
-import LoansImg from "../assets/BannerImg/Loan.png";
-import RealEstateImg from "../assets/BannerImg/RealEstate.png";
-import WebDigitalImg from "../assets/BannerImg/WebDigital.png";
+import MutualFundImg from '../assets/BannerImg/MutualFunds.webp';
+import InsuranceImg from "../assets/BannerImg/Insurance.jpg";
+import LoansImg from "../assets/BannerImg/Loan.webp";
+import RealEstateImg from "../assets/BannerImg/RealEstate.webp";
+import WebDigitalImg from "../assets/BannerImg/WebDigital.webp";
 
 const slides = [
   {
