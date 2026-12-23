@@ -48,6 +48,13 @@
   overflow-wrap: anywhere;
 }
 
+/* Footer list links: at least 24 px tall (13 px × 1.55 line + 2 px above and below), WCAG 2.2
+   2.5.8 Target Size (Minimum). */
+.footer__col li a {
+  display: inline-block;
+  padding: 2px 0;
+}
+
 .footer__col a:hover {
   color: var(--brand-red, #d93a25);
 }

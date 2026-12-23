@@ -11,6 +11,12 @@ node_modules
 dist
 dist-ssr
 dist-aws
+# browser tests (playwright.config.js): E2E build, reports and failure traces
+dist-e2e
+dist-e2e-noapi
+playwright-report
+test-results
+blob-report
 # written by frontend-deploy (CloudFront response headers policy of the build)
 response-headers-policy.json
 *.local

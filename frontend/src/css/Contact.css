@@ -134,6 +134,9 @@
     grid-template-columns: 1fr;
     gap: 18px;
   }
+  .contact__btn {
+    min-height: 44px; /* touch target on phones */
+  }
 }
 
 /* Inline field error: shown only for an invalid field */
@@ -143,7 +146,7 @@
 
 .contact__error {
   font-size: 13px;
-  color: var(--brand-red, #d93a25);
+  color: var(--brand-red-aa, #c42f0c); /* 5.59:1 on white: WCAG 1.4.3 AA (brand red is 4.31:1) */
 }
 
 /* Inline enquiry status (same colours as .gt__status); takes no space while empty */
@@ -157,4 +160,4 @@
 }
 
 .contact__status--success { color: #1a7f3c; }
-.contact__status--error   { color: var(--brand-red, #d93a25); }
+.contact__status--error   { color: var(--brand-red-aa, #c42f0c); }
