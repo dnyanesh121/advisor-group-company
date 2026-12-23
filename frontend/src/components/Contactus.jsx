@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import '../css/Contact.css';
 import { MESSAGES, submitEnquiry } from '../lib/enquiryApi';
 import { startSlowNotice } from '../lib/slowNotice';
@@ -30,6 +30,22 @@ export default function ContactUs({ defaultInterest = '' }) {
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState({ type: 'idle', text: '' }); // idle | info | success | error
   const inFlight = useRef(false);
+  const statusRef = useRef(null);
+  const [refusals, setRefusals] = useState(0); // refused submissions shown so far (see the effect below)
+
+  // After a refused submission the focus goes to the first invalid field. On a phone the summary
+  // under the button can then be out of view: scroll it into view too, but only if the focused
+  // field stays visible below the fixed navigation bar (html scroll-padding-top).
+  useEffect(() => {
+    const status = statusRef.current;
+    const field = document.activeElement;
+    if (!refusals || !status || !field || !status.closest('form')?.contains(field)) return;
+    if (!window.matchMedia('(max-width: 560px)').matches) return; // phones only (Contact.css layout)
+    const below = status.getBoundingClientRect().bottom + 8 - window.innerHeight;
+    if (below <= 0) return;
+    const top = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    if (field.getBoundingClientRect().top - below >= top) window.scrollBy(0, below);
+  }, [refusals]);
 
 const handleChange = (e) => {
   const { name, value } = e.target;
@@ -53,6 +69,7 @@ const showErrors = (formEl, next, text) => {
   setStatus({ type: 'error', text });
   const first = FIELDS.find((f) => next[f]);
   if (first && formEl) formEl.elements[first]?.focus();
+  setRefusals((n) => n + 1);
 };
 
 const handleSubmit = async (e) => {
@@ -204,7 +221,7 @@ const handleSubmit = async (e) => {
           {sending ? 'Sending…' : 'Submit Enquiry'}
         </button>
 
-        <p className={`contact__status contact__status--${status.type}`} role="status" aria-live="polite">
+        <p ref={statusRef} className={`contact__status contact__status--${status.type}`} role="status" aria-live="polite">
           {status.text}
         </p>
       </form>

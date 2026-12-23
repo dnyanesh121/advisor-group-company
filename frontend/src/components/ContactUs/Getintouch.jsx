@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { MESSAGES, submitEnquiry } from '../../lib/enquiryApi';
 import { startSlowNotice } from '../../lib/slowNotice';
 import {
@@ -71,6 +71,23 @@ export default function GetInTouch({
   const [slow, setSlow] = useState(false); // still sending after SLOW_NOTICE_MS
   const [errors, setErrors] = useState({});
   const inFlight = useRef(false);
+  const statusRef = useRef(null);
+  const [refusals, setRefusals] = useState(0); // refused submissions shown so far (see the effect below)
+
+  // As in Contactus.jsx: after a refused submission the focus goes to the first invalid field, and
+  // on a phone the summary under the button can then be out of view. Scroll it into view too, but
+  // only on phone widths (the 520px layout) and only if the focused field stays visible below the
+  // fixed navigation bar (html scroll-padding-top).
+  useEffect(() => {
+    const statusEl = statusRef.current;
+    const field = document.activeElement;
+    if (!refusals || !statusEl || !field || !statusEl.closest('form')?.contains(field)) return;
+    if (!window.matchMedia('(max-width: 520px)').matches) return;
+    const below = statusEl.getBoundingClientRect().bottom + 8 - window.innerHeight;
+    if (below <= 0) return;
+    const top = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    if (field.getBoundingClientRect().top - below >= top) window.scrollBy(0, below);
+  }, [refusals]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -92,6 +109,7 @@ export default function GetInTouch({
     setStatus('error');
     const first = FIELDS.find((f) => next[f]);
     if (first && formEl) formEl.elements[first]?.focus();
+    setRefusals((n) => n + 1);
   };
 
   const handleSubmit = async (e) => {
@@ -232,7 +250,7 @@ export default function GetInTouch({
               {status === 'sending' ? 'Sending…' : buttonText}
             </button>
 
-            <p className={`gt__status gt__status--${status}`} role="status" aria-live="polite">
+            <p ref={statusRef} className={`gt__status gt__status--${status}`} role="status" aria-live="polite">
               {status === 'success' &&
                 `Thank you${sentName ? `, ${sentName}` : ''}! We’ve received your enquiry. Our team will contact you shortly.`}
               {status === 'sending' && slow && MESSAGES.slow}
