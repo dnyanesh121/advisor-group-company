@@ -1,8 +1,8 @@
 // Images ko `public/services/` folder me rakho
 import insurance from '../assets/OurServices/Insurance.png';
-import mutualFund from '../assets/OurServices/MutualFunds.png';
-import loans from '../assets/OurServices/Loans.png';
-import realEstate from '../assets/OurServices/RealEstate.png';
+import mutualFund from '../assets/OurServices/MutualFunds.webp';
+import loans from '../assets/OurServices/Loans.webp';
+import realEstate from '../assets/OurServices/RealEstate.webp';
 import webDigital from '../assets/OurServices/WebDigital.png'
 
 const services = [

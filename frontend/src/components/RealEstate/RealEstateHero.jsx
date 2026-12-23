@@ -1,5 +1,5 @@
 import PageHero from "../common/PageHero";
-import heroImg from "../../assets/BannerImg/RealEstate.png";
+import heroImg from "../../assets/BannerImg/RealEstate.webp";
 
 const RealEstateHero = () => {
     return(

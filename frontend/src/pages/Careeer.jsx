@@ -1,6 +1,6 @@
 import Navbar from "../components/common/Navbar";
 import PageHero from "../components/common/PageHero";
-import CareerImg from "../assets/BannerImg/Career.png"
+import CareerImg from "../assets/BannerImg/Career.webp"
 import CareerHighlights from "../components/Career/Careerhighlight";
 import OpenPositions from "../components/Career/Openposition";
 import Footer from "../components/common/Footer";

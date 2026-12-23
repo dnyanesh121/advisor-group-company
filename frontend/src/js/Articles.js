@@ -7,12 +7,12 @@
 // there). Keep slugs stable once published.
 // `excerpt` is the card text; `sections` is the full article shown under "Read the full article".
 
-import healthImg from '../assets/BlogImages/health-insurance.png';
-import investImg from '../assets/BlogImages/investment.png';
-import homeImg from '../assets/BlogImages/dream-home.png';
-import carImg from '../assets/BlogImages/car-insurance.png';
-import homeLoanImg from '../assets/BlogImages/home.png';
-import planningImg from '../assets/BlogImages/land-insurance.png';
+import healthImg from '../assets/BlogImages/health-insurance.webp';
+import investImg from '../assets/BlogImages/investment.webp';
+import homeImg from '../assets/BlogImages/dream-home.webp';
+import carImg from '../assets/BlogImages/car-insurance.webp';
+import homeLoanImg from '../assets/BlogImages/home.webp';
+import planningImg from '../assets/BlogImages/land-insurance.webp';
 import businessImg from '../assets/BlogImages/Blog3.png';
 
 export const ARTICLE_DISCLAIMER =

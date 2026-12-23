@@ -1,5 +1,5 @@
 import PageHero from "../common/PageHero";
-import heroImg from "../../assets/BannerImg/WebDigital.png"
+import heroImg from "../../assets/BannerImg/WebDigital.webp"
 
 const WebHero = () => {
  return (

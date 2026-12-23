@@ -1,9 +1,9 @@
 import '../../css/WebDigital/DigitalSolutions.css';
 // 👇 apni images ke sahi path daalo
-import brandVoiceImg from '../../assets/WebDigital/brand-voice.png';
-import performanceImg from '../../assets/WebDigital/performance.png';
-import influencerImg from '../../assets/WebDigital/influencer.png';
-import socialImg from '../../assets/WebDigital/social-media.png';
+import brandVoiceImg from '../../assets/WebDigital/brand-voice.webp';
+import performanceImg from '../../assets/WebDigital/performance.webp';
+import influencerImg from '../../assets/WebDigital/influencer.webp';
+import socialImg from '../../assets/WebDigital/social-media.webp';
 
 
 // Naya card add karna ho to bas yahan ek object jod do (href optional hai)

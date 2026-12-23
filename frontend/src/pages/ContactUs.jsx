@@ -1,6 +1,6 @@
 import Navbar from "../components/common/Navbar";
 import PageHero from "../components/common/PageHero";
-import ContactImg from "../assets/BannerImg/Contact-us.png";
+import ContactImg from "../assets/BannerImg/Contact-us.webp";
 import GetInTouch from "../components/ContactUs/Getintouch";
 import Offices from "../components/ContactUs/Offices";
 import RegulatoryInfo from "../components/ContactUs/RegulatoryInfo";
