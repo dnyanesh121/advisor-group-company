@@ -154,8 +154,15 @@ for (const device of [PHONE, DESKTOP]) {
               const first = spec.order[0];
               for (const [label, block] of POSITIONS) {
                 await page.reload();
-                await f.button.evaluate((el, b) => el.scrollIntoView({ block: b }), block);
-                await expect(f.button, label).toBeInViewport({ ratio: 1 });
+                // The button is on screen, below the fixed menu. At the bottom edge, font metrics can leave
+                // a fraction of a pixel of it below the viewport (as on the CI runner): allowed, up to 1px.
+                const placed = await f.button.evaluate((el, b) => {
+                  el.scrollIntoView({ block: b });
+                  const r = el.getBoundingClientRect();
+                  const menu = document.querySelector('.navbar').getBoundingClientRect().bottom;
+                  return { belowMenu: r.top >= menu, onScreen: r.bottom <= window.innerHeight + 1 };
+                }, block);
+                expect(placed, label).toStrictEqual({ belowMenu: true, onScreen: true });
                 await f.button.tap();
                 await expect(f.status, label).toHaveText(FIX_FIELDS_MESSAGE);
                 await expect(f.field(first), label).toBeFocused();
