@@ -1,5 +1,14 @@
 # React + Vite
 
+## Tests
+
+- `npm test`: unit tests (`node --test`, in `tests/`).
+- `npm run test:e2e`: Playwright browser tests of the enquiry forms against a mocked API. Before the first run, install Chromium with `npx playwright install --with-deps chromium`. See [e2e/README.md](e2e/README.md) for running them, strict accessibility mode (`E2E_A11Y_STRICT=1`), the API mock and network isolation, and the known limitations.
+
+Both run in CI (`.github/workflows/frontend-ci.yml`).
+
+## Vite template notes
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:
